@@ -67,6 +67,10 @@ The car models and textures are generated in code, so there are no asset files t
 
 The permanent section and most of the street section follow OpenStreetMap coordinates. I estimated turns 6 to 9 from the published 23-turn map, because the map data has no detail there. The road is a constant 13 m wide and flat. Buildings use their real positions and heights where the map has them, but their looks are approximate.
 
+## License
+
+The code is under the [MIT License](LICENSE). It does not cover the map data, the typeface or the team names, which are listed below.
+
 ## Credits
 
 Circuit and city map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [ODbL](https://opendatacommons.org/licenses/odbl/). The typeface is Titillium Web, under the SIL Open Font License.
