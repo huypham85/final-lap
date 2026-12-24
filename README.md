@@ -47,7 +47,7 @@ npm install
 npm run build
 ```
 
-Then open `dist/index.html`. The whole game is that one file, about 6 MB, and it works offline.
+Then open `dist/index.html`. The whole game is that one file, about 9 MB, and it works offline.
 
 ## Controls
 
@@ -95,6 +95,8 @@ The permanent section and most of the street section follow OpenStreetMap coordi
 The code is under the [MIT License](LICENSE). It does not cover the map data, the typeface or the team names, which are listed below.
 
 ## Credits
+
+The racing cars, the daytime clouds and the palm trees were made for this game: the scripts that shape them are in `build/car`, `build/sky` and `build/palm`.
 
 The outlines of Marina Bay, Las Vegas and Yas Marina come from [f1-circuits](https://github.com/bacinger/f1-circuits) by Tomislav Bacinger, under the MIT License. Their buildings are simplified, but stand at their true coordinates. Hanoi circuit and city map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [ODbL](https://opendatacommons.org/licenses/odbl/). Scanned surfaces and trees are from [Poly Haven](https://polyhaven.com), under CC0. The safety car is adapted from [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): simplified, repainted and fitted with a light bar ([details](src/safety/SOURCES.md)). The people are made with [MakeHuman](https://static.makehumancommunity.org) and its CC0 assets. The typeface is Titillium Web, under the SIL Open Font License.
 

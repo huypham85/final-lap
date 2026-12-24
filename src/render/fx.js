@@ -63,9 +63,9 @@ export function makeRain(n = 9000) {
     fragmentShader: 'varying float a;void main(){gl_FragColor=vec4(vec3(.62,.7,.8)*a,1.);}' })); m.frustumCulled = false; m.renderOrder = 6; return { mesh: m, u };
 }
 
-const Final = { uniforms: { ex: { value: 1.5 }, vg: { value: .62 }, sa: { value: 1.05 }, ca: { value: .0005 }, tDiffuse: { value: null }, t: { value: 0 }, blur: { value: 0 }, drops: { value: .5 }, asp: { value: 1.6 }, hit: { value: 0 }, fade: { value: 0 } },
+const Final = { uniforms: { ex: { value: 1.5 }, vg: { value: .62 }, sa: { value: 1.05 }, ct: { value: 0 }, ca: { value: .0005 }, tDiffuse: { value: null }, t: { value: 0 }, blur: { value: 0 }, drops: { value: .5 }, asp: { value: 1.6 }, hit: { value: 0 }, fade: { value: 0 } },
   vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader: `varying vec2 v;uniform sampler2D tDiffuse;uniform float ex,vg,sa,ca,t,blur,drops,asp,hit,fade;
+  fragmentShader: `varying vec2 v;uniform sampler2D tDiffuse;uniform float ex,vg,sa,ct,ca,t,blur,drops,asp,hit,fade;
   float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
   vec3 lay(vec2 uv,float s,float tt){vec2 g=uv*s;g.y+=tt*.35;vec2 i=floor(g),f=fract(g)-.5;float r=h(i),r2=h(i+9.7);float life=fract(tt*.22+r*7.);vec2 o=(vec2(r,r2)-.5)*.6;vec2 d=f-o;d.y*=.8;float R=.05+.12*r2;float m=smoothstep(R,R*.55,length(d))*step(.62,r)*smoothstep(1.,.55,life)*smoothstep(0.,.04,life);return vec3(d/R*m,m);}
   vec3 aces(vec3 x){x*=.92;return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
@@ -74,7 +74,7 @@ const Final = { uniforms: { ex: { value: 1.5 }, vg: { value: .62 }, sa: { value:
     vec2 e=(v-.5)*dot(v-.5,v-.5)*ca*8.; // colour fringe: all three channels take the same blur
     if(w>.001){for(int i=0;i<8;i++){vec2 q=uv-c*w*(float(i)+j)/8.;col+=vec3(texture2D(tDiffuse,q+e).r,texture2D(tDiffuse,q).g,texture2D(tDiffuse,q-e).b);}col/=8.;}else col=vec3(texture2D(tDiffuse,uv+e).r,texture2D(tDiffuse,uv).g,texture2D(tDiffuse,uv-e).b);
     col*=1.+dm*.25;col=aces(max(vec3(0.),col*ex-.0045));float l=dot(col,vec3(.3,.6,.1));col=mix(vec3(l),col,sa);col=mix(col,col*vec3(.95,1.,1.06),1.-l);
-    col=pow(col,vec3(1./2.2));vec2 q=v-.5;col*=1.-dot(q,q)*vg;col+=(h(gl_FragCoord.xy+fract(t*7.)*91.)-.5)*.022;col*=1.-fade;gl_FragColor=vec4(col,1.);}` };
+    col=pow(col,vec3(1./2.2));col=mix(col,col*col*(3.-2.*col),ct);vec2 q=v-.5;col*=1.-dot(q,q)*vg;col+=(h(gl_FragCoord.xy+fract(t*7.)*91.)-.5)*.022;col*=1.-fade;gl_FragColor=vec4(col,1.);}` };
 
 // the scene is drawn once into a multisampled buffer; every later pass works on the resolved copy
 class ScenePass extends Pass {

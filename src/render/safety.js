@@ -1,17 +1,8 @@
 // The safety car: a silver coupe with a light bar on the roof. Forward +X, up +Y, metres.
 // The body is the Khronos "Car Concept" (CC BY 4.0, Darmstadt Graphics Group), packed by build/safety/pack.mjs; paint, lettering and lights are ours.
 import * as THREE from 'three'; import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import data from '../safety/car.bin'; import treadUrl from '../safety/tread-n.webp'; import { merge } from './car-geo.js';
+import data from '../safety/car.bin'; import treadUrl from '../safety/tread-n.webp'; import { merge } from './car-geo.js'; import { unpack } from './bin.js';
 const R = .361, X0 = -1.88, LEN = 4.2, FONT = '"Titillium Web", sans-serif';
-function load() {
-  const b = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength), n = new DataView(b).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), o = 4 + n, out = {};
-  for (const [k, q] of Object.entries(H.parts)) {
-    const g = new THREE.BufferGeometry(), p = new Uint16Array(b, o + q.p, q.n * 3), f = new Float32Array(q.n * 3); for (let i = 0; i < f.length; i++) f[i] = q.lo[i % 3] + p[i] / 65535 * q.sz[i % 3];
-    g.setAttribute('position', new THREE.BufferAttribute(f, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(b, o + q.d, q.n * 3), 3, true)); g.setAttribute('ao', new THREE.BufferAttribute(new Uint8Array(b, o + q.a, q.n), 1, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(b, o + q.i, q.t), 1));
-    if (q.c != null) { const c = new Uint8Array(b, o + q.c, q.n * 3), l = new Float32Array(q.n * 3); for (let i = 0; i < l.length; i++) l[i] = (c[i] / 255) ** 2; g.setAttribute('color', new THREE.BufferAttribute(l, 3)); } if (q.u != null) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(b, o + q.u, q.n * 2), 2)); out[k] = g;
-  }
-  return { geo: out, hubs: H.hubs };
-}
 // one sheet of decals: right side, left side, bonnet, tail. The shader lays each onto the body from its own direction
 function decals() {
   const c = document.createElement('canvas'); c.width = 2048; c.height = 2048; const x = c.getContext('2d'), K = 2048 / LEN, INK = '#0b0d0f', LIME = '#c9e800'; x.textBaseline = 'middle';
@@ -52,7 +43,7 @@ function dress(m, U, kind, k) {
 }
 const whole = g => { if (!g.attributes.ao) g.setAttribute('ao', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1)); return g; };
 export function makePace() {
-  const { geo, hubs } = load(), g = new THREE.Group(), body = new THREE.Group(), U = { uDec: { value: decals() }, uLit: { value: 1 } }; g.add(body);
+  const { geo, hubs } = unpack(data), g = new THREE.Group(), body = new THREE.Group(), U = { uDec: { value: decals() }, uLit: { value: 1 } }; g.add(body);
   const mat = (color, roughness, metalness, o = {}, kind = 'plain', k = .85) => dress(new THREE.MeshPhysicalMaterial({ color, roughness, metalness, side: THREE.DoubleSide, ...o }), U, kind, k), add = (q, m, to = body, cast = true) => { const k = new THREE.Mesh(q, m); k.castShadow = cast; k.receiveShadow = true; to.add(k); return k; };
   const paint = mat(0x868c92, .27, .85, { clearcoat: 1, clearcoatRoughness: .03 }, 'paint', .45), black = mat(0x0b0c0d, .22, .1, { clearcoat: 1, clearcoatRoughness: .04 }, 'paint', .45), glass = mat(0x05080a, .02, 0, { transparent: true, opacity: .46, depthWrite: false, ior: 1.52 }, 'glass', 0), matt = mat(0xffffff, .62, 0, { vertexColors: true }), metal = mat(0xffffff, .24, .85, { vertexColors: true });
   const nm = new THREE.TextureLoader().load(treadUrl); nm.wrapS = nm.wrapT = THREE.RepeatWrapping; nm.repeat.set(1, 4); nm.anisotropy = 4; const tread = mat(0x141414, .82, 0, { normalMap: nm, normalScale: new THREE.Vector2(1.2, 1.2) }), rubber = mat(0x121213, .7, 0);

@@ -1,16 +1,16 @@
 // Scanned surfaces and trees, CC0 from Poly Haven (sources: src/tex/SOURCES.md).
 import * as THREE from 'three'; import { DAY, S, SKY, skyU } from './day.js';
-import roadUrl from '../tex/road.webp'; import grassUrl from '../tex/grass.webp'; import concUrl from '../tex/concrete.webp'; import treeUrl from '../tex/trees.webp'; import treeNUrl from '../tex/trees-n.webp';
+import roadUrl from '../tex/road.webp'; import grassUrl from '../tex/grass.webp'; import concUrl from '../tex/concrete.webp'; import treeUrl from '../tex/trees.webp'; import treeNUrl from '../tex/trees-n.webp'; import palmUrl from '../tex/palms.webp'; import palmNUrl from '../tex/palms-n.webp'; import skyUrl from '../tex/sky.webp';
 
 const all = [], load = (url, o = {}) => { if (typeof document === 'undefined') return new THREE.Texture(); let done; all.push(new Promise(f => { done = f; })); const t = new THREE.TextureLoader().load(url, done, undefined, done); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return Object.assign(t, o); };
-export const SCAN = { road: load(roadUrl), grass: load(grassUrl), concrete: load(concUrl) }; // road: tone, normal x, normal y
+export const SCAN = { road: load(roadUrl), grass: load(grassUrl), concrete: load(concUrl), sky: load(skyUrl, { wrapT: THREE.ClampToEdgeWrapping, generateMipmaps: false, minFilter: THREE.LinearFilter, anisotropy: 1 }) }; // road: tone, normal x, normal y
 export const scansReady = Promise.all(all);
 
 // Trees: each is a card that turns to the camera and shows the photograph taken from that side.
-// Rows of the atlas: a flame tree and a fig. size is the width of the square card in metres.
+// Rows of the sheet: a flame tree and a fig, or two date palms. size is the width of the square card in metres.
 const VIEWS = 8;
-export function makeTrees(list, lamps, fog) {
-  const col = load(treeUrl, { wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping }), nor = load(treeNUrl, { wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping });
+export function makeTrees(list, lamps, palms) {
+  const col = load(palms ? palmUrl : treeUrl, { wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping }), nor = load(palms ? palmNUrl : treeNUrl, { wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping });
   const g = new THREE.InstancedBufferGeometry(), n = list.length, A = new Float32Array(n * 4), B = new Float32Array(n * 4), C = new Float32Array(n * 3);
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = n;
   list.forEach((t, i) => { let b = null, bd = 1e9; for (const l of lamps) { const d = (l.x - t.x) ** 2 + (l.z + t.y) ** 2; if (d < bd) { bd = d; b = l; } } A.set([t.x, -t.y, t.size, t.yaw], i * 4); B.set([b.x, b.z, t.kind, t.yaw * 3.7], i * 4); C.set(t.tint, i * 3); });
@@ -60,11 +60,14 @@ export function weatherBoard(mat, wetU) {
 }
 
 // concrete grain, rain streaks and light from the street on walls; night: how much street light the base catches
-export function weatherWall(mat, night = 0) {
-  mat.onBeforeCompile = sh => { sh.uniforms.cn = { value: SCAN.concrete }; sh.uniforms.uDay = DAY;
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D cn;uniform float uDay;varying vec3 vWp;').replace('#include <map_fragment>', `#include <map_fragment>
+// towers: tall blocks carry an attribute `gt` that turns their front into a glass curtain wall by day
+export function weatherWall(mat, night = 0, towers = false) {
+  mat.onBeforeCompile = sh => { sh.uniforms.cn = { value: SCAN.concrete }; sh.uniforms.uDay = DAY; sh.uniforms.tSky = { value: SCAN.sky };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;' + (towers ? 'attribute float gt;varying float vGt;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz;' + (towers ? 'vGt=gt;' : ''));
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D cn,tSky;uniform float uDay;varying vec3 vWp;' + (towers ? 'varying float vGt;' : '')).replace('#include <map_fragment>', `#include <map_fragment>
       {vec2 p=vec2(vWp.x+vWp.z,vWp.y);float a=texture2D(cn,p*.21).r,b=texture2D(cn,p*vec2(.05,.017)+.3).r;float k=.62+.5*a+.5*(b-.2);
-      ${night ? `if(uDay>.5)diffuseColor.rgb*=.55+.45*k;else{float win=smoothstep(.03,.10,dot(diffuseColor.rgb,vec3(.333)));vec3 wall=vec3(.055,.05,.044)*k*(.16+${night.toFixed(2)}*exp(-max(vWp.y,0.)/7.));diffuseColor.rgb=mix(diffuseColor.rgb*k+wall,diffuseColor.rgb,win);}` : 'diffuseColor.rgb*=k;'}}`); };
-  mat.customProgramCacheKey = () => 'wall' + night; return mat;
+      ${night ? `if(uDay>.5){diffuseColor.rgb*=.5+.5*k;
+        // glass mirrors the clouds opposite
+        float gl=smoothstep(.38,.26,sampledDiffuseColor.r),pane=1.;${towers ? 'if(vGt>.5){vec2 c=vMapUv*16.,f=fract(c),fw=fwidth(c);float m=smoothstep(.06+fw.x,.06,min(f.x,1.-f.x)),sl=smoothstep(.24+fw.y,.24,f.y);gl=(1.-m*.8)*(1.-sl*.75);vec2 i=floor(c);pane=mix(.72+.5*fract(sin(dot(i,vec2(12.98,78.23)))*43758.5),1.,smoothstep(.3,1.2,max(fw.x,fw.y)));vec3 wall=diffuseColor.rgb/max(sampledDiffuseColor.rgb,vec3(.05));diffuseColor.rgb=mix(wall*mix(vec3(.62),vec3(.42,.45,.48),m)*k,wall*vec3(.055,.08,.10)*pane,gl);}' : ''}if(gl>.01){vec3 N=normalize(cross(dFdx(vWp),dFdy(vWp))),V=normalize(vWp-cameraPosition),r=reflect(V,N);float e=clamp(asin(clamp(r.y,0.,1.))/1.5708,0.,1.);vec4 s=texture2D(tSky,vec2(atan(r.x,r.z)/6.28318+.5,pow(e,.714)));vec3 sk=mix(vec3(.46,.6,.76),vec3(.08,.2,.48),pow(e,.55));sk=mix(sk,vec3(s.r*s.r*1.5+s.g*.3),s.b);sk=mix(vec3(.12,.15,.14),sk,smoothstep(-.03,.03,r.y));float F=(.16+.7*pow(1.-abs(dot(V,N)),4.))${towers ? '*mix(1.,2.2*pane,vGt)' : ''};F=min(F,.92);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*(1.-F)+sk*F,gl);}}else{float win=smoothstep(.03,.10,dot(diffuseColor.rgb,vec3(.333)));vec3 wall=vec3(.055,.05,.044)*k*(.16+${night.toFixed(2)}*exp(-max(vWp.y,0.)/7.));diffuseColor.rgb=mix(diffuseColor.rgb*k+wall,diffuseColor.rgb,win);}` : 'diffuseColor.rgb*=k;'}}`); };
+  mat.customProgramCacheKey = () => 'wall' + night + towers; return mat;
 }

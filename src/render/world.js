@@ -12,6 +12,14 @@ float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){return n2(p)*.55+n2(p*2.1+7.)*.28+n2(p*4.3+3.)*.17;}`;
 
+// the sky by day: blue air, the clouds from build/sky (red: sunlight, green: skylight, blue: how solid) and, in bad weather, a closed grey layer
+const DAYSKY = `uniform sampler2D tSky;vec3 dayC(vec3 d){float y=max(d.y,0.),sd=max(dot(d,uS),0.),e=asin(min(y,1.))/1.5708;vec3 s=mix(c,vec3(.055,.165,.46),pow(smoothstep(0.,.8,y),.62));s=mix(s,c*1.12,exp(-y*14.)*.6);
+      s+=vec3(1.,.82,.55)*(.16*pow(sd,18.)+.45*pow(sd,300.))*uSun;vec3 t=texture2D(tSky,vec2(atan(d.x,d.z)/6.28318+.5,pow(e,.7143))).rgb;float cl=t.b*smoothstep(.0,.05,y);
+      vec3 lit=min(t.r*t.r*1.6,1.25)*vec3(1.02,.96,.87)*1.12+t.g*vec3(.20,.27,.37);s=mix(s,mix(lit,c*1.15,exp(-y*11.)*.55),cl);s+=vec3(9.,8.4,7.)*smoothstep(.99985,.99994,dot(d,uS))*uSun*(1.-cl*.95);
+      if(uSun<.99){vec2 q=d.xz/(y+.16);float a=fbm(q*.9+3.),b=fbm(q*2.7+a*1.5);vec3 g=mix(c,mix(vec3(.30,.35,.41),vec3(.30,.33,.37)*(.75+.7*b),smoothstep(.30,.75,a*.7+b*.3)),pow(smoothstep(0.,.3,y),.6));s=mix(g,s,smoothstep(.45,1.,uSun));}
+      float an=atan(d.x,d.z),far=.006+.014*n2(vec2(an*9.,1.))+.008*n2(vec2(an*40.,3.)),near=.002+.005*n2(vec2(an*60.,5.))+.005*n2(vec2(an*170.,9.))+.02*step(.86,h2(vec2(floor(an*29.),5.)))*h2(vec2(floor(an*29.),9.));
+      s=mix(s,c*vec3(.86,.91,.95),smoothstep(.0012,-.0012,d.y-far));return mix(s,c*vec3(.60,.70,.70),smoothstep(.0008,-.0008,d.y-near));}`;
+
 // a marshal panel is a grid of LEDs, not a lit sheet
 const ledPanel = m => { m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ=uv;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;').replace('#include <map_fragment>', 'vec2 g=vQ*vec2(24.,16.);float d=smoothstep(.46,.2,length(fract(g)-.5)),lw=length(fwidth(g));diffuseColor.rgb*=mix(.06+1.5*d,.5,smoothstep(.4,1.1,lw));'); }; return m; };
 
@@ -26,12 +34,10 @@ export function makeWorld(T, renderer) {
   const lampOf = s => { const e = mod(s - T.startS + LAMP_GAP / 2, LAMP_GAP) - LAMP_GAP / 2; return .24 + .76 * Math.exp(-(e * e) / 170); };
 
   // --- sky
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 24, 12), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { c: { value: FOG }, ...skyU },
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 24, 12), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { c: { value: FOG }, tSky: { value: SCAN.sky }, ...skyU },
     vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: `varying vec3 p;uniform vec3 c;${SKY}${NOISE}
-    vec3 dayC(vec3 d){float y=max(d.y,0.),sd=max(dot(d,uS),0.);vec3 s=mix(c,mix(vec3(.30,.35,.41),vec3(.07,.19,.47),uSun),pow(smoothstep(0.,.75,y),.6));vec2 q=d.xz/(y+.16);float a=fbm(q*.9+3.),b=fbm(q*2.7+a*1.5),n=a*.7+b*.3,cl=smoothstep(mix(.30,.52,uSun),mix(.75,.70,uSun),n)*smoothstep(.02,.16,y);
-      s+=vec3(1.,.82,.55)*(.22*pow(sd,24.)+.5*pow(sd,400.))*uSun;s=mix(s,mix(vec3(.30,.33,.37)*(.75+.7*b),mix(vec3(.60,.66,.74),vec3(.96,.95,.92),smoothstep(.75,.45,n)+.25*b),uSun),cl*mix(.9,.8,uSun));s+=vec3(9.,8.4,7.)*smoothstep(.99985,.99994,dot(d,uS))*uSun*(1.-cl*.9);
-      float an=atan(d.x,d.z),hill=.004+.012*n2(vec2(an*9.,1.))+.012*h2(vec2(floor(an*46.),1.))+.03*step(.8,h2(vec2(floor(an*29.),5.)))*h2(vec2(floor(an*29.),9.));return mix(s,c*vec3(.80,.85,.90),smoothstep(.001,-.001,d.y-hill));}
+    ${DAYSKY}
     void main(){vec3 d=normalize(p);if(uDay>.5){gl_FragColor=vec4(dayC(d),1.);return;}float y=max(d.y,0.);float cl=fbm(d.xz/(y+.25)*1.6);vec3 s=c*mix(1.2,.07+.26*cl,smoothstep(0.,.3,y));float a=atan(d.x,d.z);
       float hill=.006+.016*h2(vec2(floor(a*46.),1.))+.03*step(.8,h2(vec2(floor(a*29.),5.)))*h2(vec2(floor(a*29.),9.));float m=step(d.y,hill);vec3 hc=c*(.42+.4*smoothstep(hill,0.,d.y));
       vec2 g=vec2(a*190.,d.y*190.);float r=h2(floor(g));float dt=step(.965,r)*smoothstep(.32,.05,length(fract(g)-.5))*step(d.y,hill-.002)*step(0.,d.y);hc+=mix(vec3(1.,.62,.28),vec3(.8,.9,1.),step(.985,r))*dt*.5;
@@ -91,7 +97,7 @@ export function makeWorld(T, renderer) {
       rf/=tws;
       float F=.028+.972*pow(1.-max(V.y,0.),5.);F=mix(F*.8+.03,F+.05,pool);
       vec3 light=vec3(.92,.97,1.05)*(.06+1.6*lamp);
-      if(uDay>.5){float reach=abs(vL.x),out1=vC.z-d*sign(vL.x),vis=smoothstep(-.06,.06,out1-1.08*reach);vis*=1.-.13*step(out1,3.8*reach);vis=min(vis,1.-vL.y*smoothstep(.25,-.25,out1+3.9-13.*reach));light=mix(vec3(1.25,1.36,1.5),vec3(.80,.95,1.2),uSun)+vec3(2.35,2.2,1.92)*uSun*vis;}
+      if(uDay>.5){alb=mix(alb,alb*vec3(.88,.845,.80),max(road,st*grass));float reach=abs(vL.x),out1=vC.z-d*sign(vL.x),vis=smoothstep(-.06,.06,out1-1.08*reach);vis*=1.-.13*step(out1,3.8*reach);vis=min(vis,1.-vL.y*smoothstep(.25,-.25,out1+3.9-13.*reach));light=mix(vec3(1.25,1.36,1.5),vec3(.80,.95,1.2),uSun)+vec3(2.35,2.2,1.92)*uSun*vis;}
       for(int i=0;i<5;i++){vec2 r=w-uCar[i].xy;if(dot(r,r)>900.)continue;vec2 l=vec2(r.x*uCar[i].z-r.y*uCar[i].w,r.x*uCar[i].w+r.y*uCar[i].z);float sh=smoothstep(1.35,.55,length(l/vec2(2.35,.95)));vec2 tp=vec2(l.x-(l.x>0.?${SPEC.a.toFixed(3)}:-${SPEC.b.toFixed(3)}),abs(l.y)-${SPEC.tw.toFixed(3)});float ct=exp(-dot(tp*vec2(3.2,3.6),tp*vec2(3.2,3.6))); sh=max(sh,ct*.95);
         // the safety car is a closed coupe: body, cabin and light bar
         if(i==uSc){sh=smoothstep(.12,-.2,rbx(l-vec2(.2,0.),vec2(2.02,1.06),.4))*.97;if(uDay>.5){vec2 o=uS.xz/uS.y,k=vec2(o.x*uCar[i].z-o.y*uCar[i].w,o.x*uCar[i].w+o.y*uCar[i].z);float s=1e3;for(int j=0;j<4;j++){float t=float(j)/3.;s=min(s,rbx(l+k*mix(.2,.78,t)-vec2(mix(.2,-.1,t),0.),mix(vec2(2.02,1.03),vec2(1.35,.9),t),.4));}s=min(s,min(rbx(l+k*1.04-vec2(-.25,0.),vec2(.72,.62),.25),rbx(l+k*1.16-vec2(-.1,0.),vec2(.12,.5),.03)));sh=max(sh,smoothstep(.05,-.05,s)*uSun*.72);}else light+=vec3(1.1,.36,.03)*uAmb/(1.+dot(l,l)*.34);}
@@ -108,7 +114,10 @@ export function makeWorld(T, renderer) {
   // cut up and pushed back in depth: as two huge triangles its depth was rough enough to cover the road
   const groundM = dayMat(new THREE.MeshStandardMaterial({ color: V.land === 'sand' ? 0x14110d : V.land === 'city' ? 0x0c0e0d : 0x0b120a, roughness: .95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }), V.land === 'sand' ? 0xb08a5c : V.land === 'city' ? 0x565d4c : 0x4c5a38);
   groundM.customProgramCacheKey = () => 'ground-' + V.land; groundM.onBeforeCompile = sh => { Object.assign(sh.uniforms, skyU, { tG: U.tGrass }); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 gw;').replace('#include <begin_vertex>', '#include <begin_vertex>\ngw=position.xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 gw;uniform sampler2D tG;${SKY}${NOISE}`).replace('#include <map_fragment>', `if(uDay>.5){vec3 a=pow(texture2D(tG,gw*.42).rgb,vec3(2.2)),b=pow(texture2D(tG,mat2(.6,.8,-.8,.6)*gw*.13).rgb,vec3(2.2));float p=fbm(gw*.035),q=fbm(gw*.16);diffuseColor.rgb*=(.55+.45*q+dot(a+b,vec3(${V.land === 'sand' ? '.35' : '1.1'})))*${V.land === 'sand' ? 'mix(vec3(.92,.9,.86),vec3(1.12,1.06,.98),p)' : 'mix(vec3(.8,1.,.7),vec3(1.25,1.12,.85),smoothstep(.35,.7,p))'};}`); };
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 gw;uniform sampler2D tG;${SKY}${NOISE}`).replace('#include <map_fragment>', V.land === 'sand' ? `if(uDay>.5){float dst=length(cameraPosition.xz-gw),p=fbm(gw*.03),q=fbm(gw*.21),g=texture2D(tG,gw*.31).g,g2=texture2D(tG,mat2(.6,.8,-.8,.6)*gw*.087).g;
+        float rp=sin(dot(gw,vec2(.83,.55))*5.2+fbm(gw*.12)*16.)*exp(-dst*.022);diffuseColor.rgb*=mix(vec3(.80,.77,.72),vec3(1.16,1.08,.98),p)*(.74+.34*q+.55*(g-.35)+.45*(g2-.35)+.09*rp);
+        float stone=smoothstep(.62,.72,n2(gw*2.3))*smoothstep(.55,.7,q),scrub=smoothstep(.60,.72,n2(gw*.55)*.6+n2(gw*1.9)*.4)*smoothstep(.45,.62,fbm(gw*.05+9.));diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.35*stone),vec3(.105,.115,.05)*(.6+1.4*g),scrub*.75);}` : `if(uDay>.5){vec3 a=pow(texture2D(tG,gw*.42).rgb,vec3(2.2)),b=pow(texture2D(tG,mat2(.6,.8,-.8,.6)*gw*.13).rgb,vec3(2.2)),e=pow(texture2D(tG,mat2(.8,-.6,.6,.8)*gw*.031).rgb,vec3(2.2));float p=fbm(gw*.035),q=fbm(gw*.16),m=.5+.5*sin(gw.x*.55+gw.y*.12);
+        vec3 k=(a*vec3(.33,.62,.17)+b*vec3(.24,.44,.13)+e*vec3(.16,.28,.09))*(.62+.75*p)*(.9+.16*smoothstep(.3,.7,m));k=mix(k,(a+b)*vec3(.62,.52,.24),smoothstep(.52,.74,p*.55+q*.45)*.6);k=mix(k,vec3(.13,.105,.07)*(.6+dot(a,vec3(2.2))),smoothstep(.66,.78,q)*.7);diffuseColor.rgb=${V.land === 'city' ? 'mix(k,vec3(.20,.195,.18)*(.7+.5*q),smoothstep(.5,.62,fbm(gw*.02+4.)))' : 'k'};}`); };
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000, 60, 60).rotateX(-Math.PI / 2).translate(400, 0, 0), groundM); ground.position.y = -.06; scene.add(ground);
 
   // --- walls, sponsor boards, debris fence
@@ -173,13 +182,13 @@ export function makeWorld(T, renderer) {
   for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; bar(a, i % 2 ? 7 : -7, 2.6, 1.1, 15); bar(a + .3, 0, 1, 20, .12); } for (const z of [15, -15]) { const o = new THREE.Mesh(new THREE.CircleGeometry(9, 32), new THREE.MeshBasicMaterial({ color: 0x24282e, side: THREE.DoubleSide })); o.position.z = z; es.add(o); }
   const pm = new THREE.PMREMGenerator(renderer), envA = pm.fromScene(es, .012), envTex = envA.texture; scene.environment = envTex; scene.environmentIntensity = .35;
   // the open sky that the cars mirror by day
-  const ds = new THREE.Scene(); ds.add(new THREE.Mesh(new THREE.SphereGeometry(20, 32, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec3 p;${NOISE}void main(){vec3 d=normalize(p);float y=d.y;vec3 s=mix(vec3(.74,.82,.92),vec3(.16,.30,.60),smoothstep(0.,.7,y));vec2 q=d.xz/(max(y,0.)+.2);s=mix(s,vec3(1.05),smoothstep(.48,.7,fbm(q*1.2+3.))*smoothstep(.02,.2,y)*.8);s=mix(s,vec3(.115,.12,.115),smoothstep(.03,-.03,y-.05*n2(vec2(atan(d.x,d.z)*6.,1.))));gl_FragColor=vec4(s,1.);}` })));
-  const envB = pm.fromScene(ds, .01), envDay = envB.texture; pm.dispose(); for (const q of [es, ds]) q.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); const SUNC = new THREE.Color(0xfff0da), LAMPC = key.color.clone(), HS = new THREE.Color(0xa9b9cc), HD = new THREE.Color(0xb4cdf0), GN = new THREE.Color(0x101215), GD = new THREE.Color(0x5b5d52);
+  const ds = new THREE.Scene(); ds.add(new THREE.Mesh(new THREE.SphereGeometry(20, 32, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { c: { value: new THREE.Color(.62, .74, .88) }, tSky: { value: SCAN.sky }, uS: skyU.uS, uSun: { value: 1 }, uDay: { value: 1 } }, vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec3 p;uniform vec3 c;${SKY}${NOISE}${DAYSKY}void main(){vec3 d=normalize(p);vec3 s=min(dayC(d),vec3(1.05));s=mix(s,vec3(.115,.12,.115),smoothstep(.03,-.03,d.y-.05*n2(vec2(atan(d.x,d.z)*6.,1.))));gl_FragColor=vec4(s,1.);}` })));
+  const envB = pm.fromScene(ds, .01), envDay = envB.texture; pm.dispose(); for (const q of [es, ds]) q.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); const SUNC = new THREE.Color(0xfff0da), LAMPC = key.color.clone(), HS = new THREE.Color(0xa9b9cc), HD = new THREE.Color(0xc4d2e2), GN = new THREE.Color(0x101215), GD = new THREE.Color(0x5b5d52);
   rest(refl); scene.add(HN.shade);
   const out = { env: envTex, day: false,
     setDay(on) { swapDay(on); out.day = on; out.env = scene.environment = on ? envDay : envTex; key.color.copy(on ? SUNC : LAMPC); hemi.color.copy(on ? HD : HS); hemi.groundColor.copy(on ? GD : GN); rim.intensity = on ? 0 : .55; glow.visible = beam.visible = !on; HN.shade.visible = on; out.sky3(0); },
     // the lights follow the clouds
-    sky3(k) { overcast(k); const on = out.day; key.intensity = on ? 3.4 * (1 - k) + .25 : 2.7; hemi.intensity = on ? 1.15 + .35 * k : .2; scene.environmentIntensity = on ? .6 : .35; scene.fog.color.copy(FOG); },
+    sky3(k) { overcast(k); const on = out.day; key.intensity = on ? 3.4 * (1 - k) + .25 : 2.7; hemi.intensity = on ? 1.02 + .45 * k : .2; scene.environmentIntensity = on ? .5 : .35; scene.fog.color.copy(FOG); },
     sun(x, z) { key.target.position.set(x, 0, z); if (out.day) key.position.set(x + SDIR.x * 30, SDIR.y * 30, z + SDIR.z * 30); else key.position.set(x - 9, 26, z + 11); } };
   return Object.assign(out, { maps: [envA, envB, key.shadow], flags, scene, refl, road, ground, U, lights, lampOf: s => out.day ? 1 : lampOf(s), glow, sky, key, beamU, HN, pit, crowd: GS.crowd, noRefl: [...GS.hide, shell, pan, fp, HN.poles] });
 }

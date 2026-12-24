@@ -1,6 +1,6 @@
 # Scanned assets
 
-All from [Poly Haven](https://polyhaven.com), released under [CC0](https://polyhaven.com/license).
+Photographs and scans, from [Poly Haven](https://polyhaven.com), released under [CC0](https://polyhaven.com/license).
 
 | File | Source |
 |---|---|
@@ -10,3 +10,5 @@ All from [Poly Haven](https://polyhaven.com), released under [CC0](https://polyh
 | `trees.webp`, `trees-n.webp` | [tree_small_02](https://polyhaven.com/a/tree_small_02) and [island_tree_01](https://polyhaven.com/a/island_tree_01), each drawn from eight sides |
 
 `doz.webp` is the app icon of [Doz: Pill Reminder & Tracker](https://getdoz.app), the sponsor on the halo. It is not CC0: it belongs to Doz.
+
+Made for this game: `sky.webp` (`build/sky/make.py`) and `palms.webp`, `palms-n.webp` (`build/palm/make.py`).
