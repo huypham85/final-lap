@@ -2,7 +2,9 @@
 
 A sim racing game set on the Hanoi Circuit at night. It runs entirely in the browser, with a keyboard or an Xbox controller.
 
-![A Ferrari passing My Dinh National Stadium in the rain](docs/my-dinh.jpg)
+[![Ten seconds of racing in the rain on the Hanoi Circuit](docs/demo.webp)](https://final-lap-hanoi.vercel.app)
+
+**[Play it now at final-lap-hanoi.vercel.app](https://final-lap-hanoi.vercel.app)**. You need a computer, as there are no touch controls yet.
 
 Hanoi built this circuit for a 2020 Formula 1 race that was cancelled. I'm an F1 fan from Hanoi, so I made a game of it with Claude Opus 5.6.
 
@@ -17,9 +19,9 @@ Hanoi built this circuit for a 2020 Formula 1 race that was cancelled. I'm an F1
 
 | | |
 |---|---|
-| ![A car on a wet avenue lined with Vietnamese flags](docs/avenue.jpg) | ![Onboard view at over 300 km/h](docs/onboard.jpg) |
+| ![A Ferrari passing My Dinh National Stadium in the rain](docs/my-dinh.jpg) | ![Onboard view at over 300 km/h](docs/onboard.jpg) |
 
-## Run it
+## Run it yourself
 
 You need [Node.js](https://nodejs.org) 22 or later and a browser with WebGL 2.
 
