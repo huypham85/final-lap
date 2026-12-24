@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as TX from './tex.js'; import { SPEC } from '../physics.js';
-import { makeStands } from './stands.js'; import { makePit } from './pit.js'; import { HALF_WIDTH, KERB, mod } from '../track.js'; import { makeHanoi } from './hanoi.js'; import { SCAN, weatherBoard, weatherWall } from './scans.js';
+import { makeStands } from './stands.js'; import { makePit } from './pit.js'; import { HALF_WIDTH, KERB, mod } from '../track.js'; import { makePlace } from './place.js'; import { SCAN, weatherBoard, weatherWall } from './scans.js';
 export { FOG };
 export const LAMP_GAP = 46;
-import { FOG, S as SDIR, SKY, dayColors, dayMat, overcast, rest, setDay as swapDay, shade, skyU } from './day.js';
+import { FOG, S as SDIR, SKY, dayColors, dayMat, overcast, rest, clearDay, setDay as swapDay, shade, skyU } from './day.js';
 const rnd = TX.rnd;
 
 const NOISE = `
@@ -15,7 +15,13 @@ float fbm(vec2 p){return n2(p)*.55+n2(p*2.1+7.)*.28+n2(p*4.3+3.)*.17;}`;
 // a marshal panel is a grid of LEDs, not a lit sheet
 const ledPanel = m => { m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvQ=uv;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;').replace('#include <map_fragment>', 'vec2 g=vQ*vec2(24.,16.);float d=smoothstep(.46,.2,length(fract(g)-.5)),lw=length(fwidth(g));diffuseColor.rgb*=mix(.06+1.5*d,.5,smoothstep(.4,1.1,lw));'); }; return m; };
 
+// hand the graphics memory of a finished circuit back
+export function freeWorld(W) {
+  W.scene.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); for (const m of [o.material].flat()) if (m) { for (const v of [...Object.values(m), ...Object.values(m.uniforms || {}).map(u => u?.value)]) if (v?.isTexture) v.dispose(); m.dispose(); } });
+  W.maps.forEach(t => t.dispose()); clearDay();
+}
 export function makeWorld(T, renderer) {
+  TX.reseed(); const V = T.venue;
   const scene = new THREE.Scene(), refl = new THREE.Group(); scene.add(refl);
   const lampOf = s => { const e = mod(s - T.startS + LAMP_GAP / 2, LAMP_GAP) - LAMP_GAP / 2; return .24 + .76 * Math.exp(-(e * e) / 170); };
 
@@ -32,9 +38,9 @@ export function makeWorld(T, renderer) {
       s=mix(s,hc,m);s+=vec3(.06,.042,.026)*exp(-abs(d.y)*11.)*(.5+n2(vec2(a*2.,5.)));gl_FragColor=vec4(s,1.);}` }));
   sky.renderOrder = -10; refl.add(sky);
 
-  const STANDS = [[-300, 270, -1], [10, 230, -1], [395, 130, 1], [1690, 90, -1], [3290, 170, -1], [3590, 170, -1], [5050, 60, -1]];
+  const STANDS = V.stands;
   // --- road, kerbs, grass: one ribbon with a wet shader
-  const U = { uRefl: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uFog: { value: FOG }, uCar: { value: Array.from({ length: 5 }, () => new THREE.Vector4(1e5, 1e5, 1, 0)) }, uTail: { value: Array.from({ length: 5 }, () => new THREE.Vector4(1e5, 1e5, 0, 0)) }, uLine: { value: 0 }, uHQ: { value: 1 }, uWet: { value: 1 }, uRain: { value: 1 }, uFogD: { value: .0052 }, tRoad: { value: SCAN.road }, tGrass: { value: SCAN.grass }, ...skyU };
+  const U = { uRefl: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uFog: { value: FOG }, uCar: { value: Array.from({ length: 5 }, () => new THREE.Vector4(1e5, 1e5, 1, 0)) }, uTail: { value: Array.from({ length: 5 }, () => new THREE.Vector4(1e5, 1e5, 0, 0)) }, uLine: { value: 0 }, uHQ: { value: 1 }, uWet: { value: 1 }, uRain: { value: 1 }, uFogD: { value: .0052 }, tRoad: { value: SCAN.road }, tGrass: { value: SCAN.grass }, uKa: { value: new THREE.Vector3(...V.kerb[0]) }, uKb: { value: new THREE.Vector3(...V.kerb[1]) }, uPaint: { value: new THREE.Vector4(...(V.paint || [0, 0, 0]), V.paint ? 1 : 0) }, ...skyU };
   const lane = [-7.9, -7, -5.5, -4, -2.5, -1, 1, 2.5, 4, 5.5, 7, 7.9], colsAt = k => { const l = T.wall[0][k], q = T.wall[1][k]; return [-q, -(q + 7.9) / 2, ...lane, (l + 7.9) / 2, l]; }, nc = 16, pos = [], aa = [], bb = [], cc = [], sl = [], idx = [];
   const guide = T.speedProfile(.88), guideD = T.speedProfile(.88 * 1.3);
   for (let i = 0; i <= T.n; i++) { const k = i % T.n, s = i * T.ds, slowOf = g => { let q = 0; for (let j = 0; j < 60; j += 6) q = Math.max(q, g[k] - g[(k + j) % T.n]); return Math.min(1, q / 14); }, sw = slowOf(guide), sd = slowOf(guideD);
@@ -45,7 +51,7 @@ export function makeWorld(T, renderer) {
   rg.setAttribute('aL', new THREE.Float32BufferAttribute(sl, 2));
   const roadMat = new THREE.ShaderMaterial({ uniforms: U, side: THREE.DoubleSide,
     vertexShader: 'attribute vec4 aA;attribute vec3 aB,aC;attribute vec2 aL;varying vec4 vA;varying vec3 vB,vC;varying vec3 vP;varying vec2 vL;void main(){vL=aL;vA=aA;vB=aB;vC=aC;vP=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec4 vA;varying vec3 vB,vC;varying vec3 vP;varying vec2 vL;${SKY}uniform float uWet,uRain,uFogD;uniform sampler2D uRefl,tRoad,tGrass;uniform vec2 uRes;uniform float uTime,uLine,uHQ;uniform vec3 uFog;uniform vec4 uCar[5];uniform vec4 uTail[5];${NOISE}
+    fragmentShader: `varying vec4 vA;varying vec3 vB,vC;varying vec3 vP;varying vec2 vL;${SKY}uniform float uWet,uRain,uFogD;uniform vec3 uKa,uKb;uniform vec4 uPaint;uniform sampler2D uRefl,tRoad,tGrass;uniform vec2 uRes;uniform float uTime,uLine,uHQ;uniform vec3 uFog;uniform vec4 uCar[5];uniform vec4 uTail[5];${NOISE}
     float ring(vec2 p,float t){vec2 i=floor(p);vec2 f=fract(p)-.5;float r=h2(i+floor(t+h2(i)));vec2 o=vec2(r-.5,fract(r*17.)-.5)*.5;float a=fract(t+h2(i));float d=length(f-o);return sin((d-a*.45)*60.)*smoothstep(.09,.0,abs(d-a*.45))*(1.-a);}
     void main(){
       float d=vA.x,s=vA.y,ad=abs(d),lamp=mix(vA.w,1.,uDay);vec2 w=vP.xz;vec3 V=cameraPosition-vP;float dist=length(V);V/=dist;float det=exp(-dist*.03);
@@ -64,11 +70,11 @@ export function makeWorld(T, renderer) {
       float ss=s-${T.startS.toFixed(2)};
       if(ss>-.2&&ss<1.8&&ad<6.2){vec2 q=floor(vec2(d*1.25,ss*1.25));asphalt=mix(vec3(.03),vec3(.7),mod(q.x+q.y,2.));}
       for(int i=0;i<11;i++){float gs=-8.-float(i)*8.;float side=mod(float(i),2.)<.5?2.8:-2.8;float x=ss-gs,y=abs(d-side);if((abs(x)<.09&&y<1.3)||(abs(y-1.3)<.06&&x<0.&&x>-1.4))asphalt=vec3(.6);}
-      float kb=step(.5,fract(s/3.2));vec3 kc=mix(vec3(.30,.014,.012),vec3(.40,.40,.39),kb);float rid=sin((ad-6.5)*38.);kc*=(.82+.18*rid*smoothstep(.05,.01,px))*(.62+.5*mid)*(.86+.28*agg);kc*=1.-.5*smoothstep(.5,.8,n2(vec2(d*3.,s*.09)))*smoothstep(.9,.2,ad-6.5);kc*=1.-.7*smoothstep(.05,.0,fract(s/3.2)*3.2);
+      float kb=step(.5,fract(s/3.2));vec3 kc=mix(uKa,uKb,kb);float rid=sin((ad-6.5)*38.);kc*=(.82+.18*rid*smoothstep(.05,.01,px))*(.62+.5*mid)*(.86+.28*agg);kc*=1.-.5*smoothstep(.5,.8,n2(vec2(d*3.,s*.09)))*smoothstep(.9,.2,ad-6.5);kc*=1.-.7*smoothstep(.05,.0,fract(s/3.2)*3.2);
       vec3 g1=pow(texture2D(tGrass,w*.42).rgb,vec3(2.2)),g2=pow(texture2D(tGrass,mat2(.6,.8,-.8,.6)*w*.13).rgb,vec3(2.2));float bl=clamp(dot(g1,vec3(5.)),0.,1.);float mow=.5+.5*smoothstep(-.15,.15,sin(s*.36));
       vec3 gc=(g1*.75+g2*.45)*vec3(.20,.37,.20)*(.72+.5*big)*(.86+.2*mow);gc=mix(gc,vec3(.03,.025,.016)*(.6+.7*bl),smoothstep(.66,.8,n2(w*.45+5.))*smoothstep(3.,.4,ad-7.8)*.8);
       gc=mix(gc,vec3(.043,.043,.044)*(.6+.35*fine+.5*agg),smoothstep(vC.z-1.5,vC.z-1.35,ad));
-      float st=vC.x;vec3 pave=asphalt*vec3(1.12,1.1,1.07)*(.85+.3*mid);pave*=1.-.5*smoothstep(.05,.02,abs(ad-7.9));gc=mix(gc,pave,st);kc=mix(gc,kc,smoothstep(.35,.65,vC.y));
+      float st=vC.x;vec3 pave=asphalt*vec3(1.12,1.1,1.07)*(.85+.3*mid);pave*=1.-.5*smoothstep(.05,.02,abs(ad-7.9));if(uPaint.w>.5){float pb=ad-7.9,band=step(.5,fract(pb/3.4+.12));vec3 pc=mix(uPaint.rgb,uPaint.rgb*2.1+.012,band*step(1.2,pb));pave=mix(pave,pc*(.62+.5*agg+.3*mid),step(.35,pb)*step(ad,vC.z-1.4)*(.93-.35*smoothstep(.55,.8,n2(w*.5))));}gc=mix(gc,pave,st);kc=mix(gc,kc,smoothstep(.35,.65,vC.y));
       float dash=smoothstep(.09,.06,abs(abs(d)-2.15))*step(fract(s/7.5),.4)*st;asphalt=mix(asphalt,vec3(.3,.3,.29)*(.6+.6*agg),dash*(.35+.4*smoothstep(.3,.6,n2(w*4.))));
       vec3 alb=asphalt*road+kc*kerb+gc*grass;
       if(uDay>.5){alb=mix(alb,g1*vec3(.15,.33,.09)*(.7+.6*big)*(.8+.35*mow)+g2*vec3(.09,.2,.06),grass*(1.-st)*(1.-smoothstep(vC.z-1.5,vC.z-1.35,ad)));alb=min(alb,vec3(.24));}
@@ -98,15 +104,15 @@ export function makeWorld(T, renderer) {
   const road = new THREE.Mesh(rg, roadMat); road.frustumCulled = false; scene.add(road);
   scene.fog = new THREE.FogExp2(FOG, .0048);
   // cut up and pushed back in depth: as two huge triangles its depth was rough enough to cover the road
-  const groundM = dayMat(new THREE.MeshStandardMaterial({ color: 0x0b120a, roughness: .95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }), 0x4c5a38);
-  groundM.onBeforeCompile = sh => { Object.assign(sh.uniforms, skyU, { tG: U.tGrass }); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 gw;').replace('#include <begin_vertex>', '#include <begin_vertex>\ngw=position.xz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 gw;uniform sampler2D tG;${SKY}${NOISE}`).replace('#include <map_fragment>', 'if(uDay>.5){vec3 a=pow(texture2D(tG,gw*.42).rgb,vec3(2.2)),b=pow(texture2D(tG,mat2(.6,.8,-.8,.6)*gw*.13).rgb,vec3(2.2));float p=fbm(gw*.035),q=fbm(gw*.16);diffuseColor.rgb*=(.55+.45*q+dot(a+b,vec3(1.1)))*mix(vec3(.8,1.,.7),vec3(1.25,1.12,.85),smoothstep(.35,.7,p));}'); };
+  const groundM = dayMat(new THREE.MeshStandardMaterial({ color: V.land === 'sand' ? 0x14110d : V.land === 'city' ? 0x0c0e0d : 0x0b120a, roughness: .95, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }), V.land === 'sand' ? 0xb08a5c : V.land === 'city' ? 0x565d4c : 0x4c5a38);
+  groundM.customProgramCacheKey = () => 'ground-' + V.land; groundM.onBeforeCompile = sh => { Object.assign(sh.uniforms, skyU, { tG: U.tGrass }); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 gw;').replace('#include <begin_vertex>', '#include <begin_vertex>\ngw=position.xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 gw;uniform sampler2D tG;${SKY}${NOISE}`).replace('#include <map_fragment>', `if(uDay>.5){vec3 a=pow(texture2D(tG,gw*.42).rgb,vec3(2.2)),b=pow(texture2D(tG,mat2(.6,.8,-.8,.6)*gw*.13).rgb,vec3(2.2));float p=fbm(gw*.035),q=fbm(gw*.16);diffuseColor.rgb*=(.55+.45*q+dot(a+b,vec3(${V.land === 'sand' ? '.35' : '1.1'})))*${V.land === 'sand' ? 'mix(vec3(.92,.9,.86),vec3(1.12,1.06,.98),p)' : 'mix(vec3(.8,1.,.7),vec3(1.25,1.12,.85),smoothstep(.35,.7,p))'};}`); };
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000, 60, 60).rotateX(-Math.PI / 2).translate(400, 0, 0), groundM); ground.position.y = -.06; scene.add(ground);
 
   // --- walls, sponsor boards, debris fence
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), v3 = (x, y, z) => new THREE.Vector3(x, y, z), C = new THREE.Color();
   const inst = (g, m, n) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; refl.add(o); return o; };
-  const ad = TX.boards(), mesh = TX.fence(), steel = new THREE.MeshStandardMaterial({ color: 0x5a6167, roughness: .42, metalness: .75 }), darkSteel = new THREE.MeshStandardMaterial({ color: 0x23272c, roughness: .45, metalness: .6 });
+  const ad = TX.boards(V.board), mesh = TX.fence(), steel = new THREE.MeshStandardMaterial({ color: 0x5a6167, roughness: .42, metalness: .75 }), darkSteel = new THREE.MeshStandardMaterial({ color: 0x23272c, roughness: .45, metalness: .6 });
   for (const q of [1, -1]) {
     const strip = (y0, y1, uvs, off, off1 = off, hi = 1) => { const p = [], uv = [], ix = [], col = [], dc = []; for (let i = 0; i <= T.n; i++) { const k = i % T.n, D = shade(q * T.TY[k], 0, q * T.TX[k]), L = lampOf(i * T.ds) * hi, u = i / T.n * uvs * q; for (const [y, o, v] of [[y0, off, 0], [y1, off1, 1]]) { const d = q * (T.side(k, q)[k] + o); p.push(T.X[k] - T.TY[k] * d, y, -(T.Y[k] + T.TX[k] * d)); uv.push(u, off ? v * (y1 - y0) * 2.2 : v); col.push(L, L, L); dc.push(D, D, D); } if (i < T.n && (q < 0 || (T.zone[k] === 2) === (T.zone[(k + 1) % T.n] === 2))) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(ix); return dayColors(g, dc); };
     refl.add(new THREE.Mesh(strip(.12, 1.06, Math.round(T.length / 64), 0), weatherBoard(dayMat(new THREE.MeshBasicMaterial({ map: ad, vertexColors: true, side: THREE.DoubleSide, color: 0x676b70 }), 0xeeeeee), U.uWet)));
@@ -117,7 +123,7 @@ export function makeWorld(T, renderer) {
   const np = Math.floor(T.length / 4), postG = mergeGeometries([new THREE.BoxGeometry(.09, 3.5, .09).translate(0, 1.75, 0), new THREE.BoxGeometry(.08, .08, .95).rotateX(.75).translate(0, 3.8, -.34)]), fp = inst(postG, steel, np * 2);
   for (let i = 0; i < np; i++) for (const q of [0, 1]) { const sd = q ? -1 : 1, p = T.at(i * 4, sd * (T.edge(i * 4, sd) + .4)); fp.setMatrixAt(i * 2 + q, M.compose(v3(p.x, 0, -p.y), Q.setFromEuler(E.set(0, p.h + (q ? 0 : Math.PI), 0)), v3(1, 1, 1))); }
 
-  const HN = makeHanoi(T, refl, lampOf), inPit = s => mod(s - HN.pit[0], T.length) < HN.pit[1] - HN.pit[0];
+  const HN = makePlace(T, refl, lampOf), inPit = s => mod(s - HN.pit[0], T.length) < HN.pit[1] - HN.pit[0];
 
   const pit = makePit(T, refl, road, U, lampOf);
 
@@ -144,7 +150,7 @@ export function makeWorld(T, renderer) {
   const gz = { 1: T.edge(T.startS + 6, -1) + .7, [-1]: -T.edge(T.startS + 6, 1) - .7 }, gc = (gz[1] + gz[-1]) / 2, gw = gz[1] - gz[-1];
   for (const q of [1, -1]) { for (const x of [-.45, .45]) bx(.14, 7.9, .14, x, 3.95, gz[q], darkSteel); for (let y = .6; y < 7.6; y += .9) { const o = bx(1.05, .06, .06, 0, y, gz[q], darkSteel); o.rotation.z = (Math.round(y / .9) % 2 ? 1 : -1) * .75; } }
   bx(.9, 1.7, gw + .3, 0, 7.6, gc, darkSteel);
-  const ch = document.createElement('canvas'); ch.width = 2048; ch.height = 136; const c2 = ch.getContext('2d'); c2.fillStyle = '#0c0d0f'; c2.fillRect(0, 0, 2048, 136); for (const x0 of [0, 1504]) for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) { c2.fillStyle = (i + j) % 2 ? '#0c0d0f' : '#f2f3f4'; c2.fillRect(x0 + i * 34, j * 34, 34, 34); } c2.fillStyle = '#fff'; c2.font = 'italic 700 104px "Titillium Web"'; c2.textAlign = 'center'; c2.textBaseline = 'middle'; c2.fillText('HANOI CIRCUIT', 1024, 74, 880); const cht = new THREE.CanvasTexture(ch); cht.colorSpace = THREE.SRGBColorSpace; cht.anisotropy = 8;
+  const ch = document.createElement('canvas'); ch.width = 2048; ch.height = 136; const c2 = ch.getContext('2d'); c2.fillStyle = '#0c0d0f'; c2.fillRect(0, 0, 2048, 136); for (const x0 of [0, 1504]) for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) { c2.fillStyle = (i + j) % 2 ? '#0c0d0f' : '#f2f3f4'; c2.fillRect(x0 + i * 34, j * 34, 34, 34); } c2.fillStyle = '#fff'; c2.font = 'italic 700 104px "Titillium Web"'; c2.textAlign = 'center'; c2.textBaseline = 'middle'; c2.fillText(V.sign, 1024, 74, 900); const cht = new THREE.CanvasTexture(ch); cht.colorSpace = THREE.SRGBColorSpace; cht.anisotropy = 8;
   for (const q of [1, -1]) { const o = new THREE.Mesh(new THREE.PlaneGeometry(gw + .1, 1.6), new THREE.MeshBasicMaterial({ map: cht, color: 0xa4a8ac })); o.position.set(.47 * q, 7.6, gc); o.rotation.y = q * Math.PI / 2; gantry.add(o); }
   const lights = [0, 1, 2, 3, 4].map(i => { bx(.24, 1.35, .66, -.6, 6.0, (i - 2) * .9, darkSteel); const m = new THREE.MeshBasicMaterial({ color: 0x140202 }); m.userData.day = 1; for (const y of [5.72, 6.28]) { const o = new THREE.Mesh(new THREE.CylinderGeometry(.21, .21, .06, 24).rotateZ(Math.PI / 2), m); o.position.set(-.74, y, (i - 2) * .9); gantry.add(o); } return m; });
   refl.add(gantry);
@@ -171,5 +177,5 @@ export function makeWorld(T, renderer) {
     // the lights follow the clouds
     sky3(k) { overcast(k); const on = out.day; key.intensity = on ? 3.4 * (1 - k) + .25 : 2.7; hemi.intensity = on ? 1.15 + .35 * k : .2; scene.environmentIntensity = on ? .6 : .35; scene.fog.color.copy(FOG); },
     sun(x, z) { key.target.position.set(x, 0, z); if (out.day) key.position.set(x + SDIR.x * 30, SDIR.y * 30, z + SDIR.z * 30); else key.position.set(x - 9, 26, z + 11); } };
-  return Object.assign(out, { scene, refl, road, ground, U, lights, lampOf: s => out.day ? 1 : lampOf(s), glow, sky, key, beamU, HN, pit, crowd: GS.crowd, noRefl: [...GS.hide, shell, pan, fp, HN.poles] });
+  return Object.assign(out, { maps: [envTex, envDay], scene, refl, road, ground, U, lights, lampOf: s => out.day ? 1 : lampOf(s), glow, sky, key, beamU, HN, pit, crowd: GS.crowd, noRefl: [...GS.hide, shell, pan, fp, HN.poles] });
 }

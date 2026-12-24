@@ -69,5 +69,5 @@ class ScenePass extends Pass {
 export function makePost(renderer, scene, camera) {
   const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 0 }), comp = new EffectComposer(renderer, rt), main = new ScenePass(scene, camera);
   comp.addPass(main); const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .3, .7, 1.25); const bs = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => bs(w / 2, h / 2); comp.addPass(bloom); const fin = new ShaderPass(Final); comp.addPass(fin);
-  return { comp, bloom, u: fin.uniforms, setSamples(n) { if (main.rt.samples !== n) { main.rt.samples = n; main.rt.dispose(); } } };
+  return { comp, bloom, main, u: fin.uniforms, setSamples(n) { if (main.rt.samples !== n) { main.rt.samples = n; main.rt.dispose(); } } };
 }

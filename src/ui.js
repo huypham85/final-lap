@@ -1,4 +1,4 @@
-import { COMP } from './tyres.js'; import { LEVELS, WEATHER } from './race.js'; import { canBrake, keyName } from './input.js';
+import { COMP } from './tyres.js'; import { LEVELS, WEATHER } from './race.js'; import { canBrake, keyName } from './input.js'; import { CIRCUITS } from './circuits.js';
 const $ = id => document.getElementById(id);
 export const fmt = (t, d = 3) => { if (t == null || !isFinite(t)) return '–'; const k = 10 ** d, r = Math.round(t * k); const m = Math.floor(r / (60 * k)), s = (r - m * 60 * k) / k; return `${m}:${s.toFixed(d).padStart(d ? 3 + d : 2, '0')}`; };
 export function makeUI(cfg, teams, act, input, audio) {
@@ -11,7 +11,7 @@ export function makeUI(cfg, teams, act, input, audio) {
     input.capture = code => { if (code === 'Escape') unbind(); else if (!canBrake(code)) { heard = keyName(code); audio.blip(220, .05); } else { cfg[key] = code; unbind(); act.change(key); audio.blip(780, .08); } paint(); }; } });
   const dot = k => `<span class="ty" style="--ty:${COMP[k].col}">${k}</span>`, onoff = [['Off', 0], ['On', 1]], team = teams.map((t, i) => [`<span class="sw" style="background:${t.map}"></span>${t.name}`, i]), S = {
     menu: ['menuL', () => [
-      { label: 'Race', go: () => act.race(false), cls: 'go' },
+      { label: 'Race', go: () => act.race(false), cls: 'go' }, pick('Circuit', 'track', CIRCUITS.map(c => [c.place.split(',')[0], c.id])),
       pick('Players', 'players', [['1', 1], ['2, split screen', 2]]), ...cfg.players === 2 ? [pick('Player 1 team', 'team', team), pick('Player 2 team', 'team2', team), pick('Player 1 uses', 'dev1', [['Keyboard', 'kb'], ['Gamepad', 'pad']])] : [pick('Team', 'team', team)],
       pick('Opponents', 'rivals', Array.from({ length: cfg.players === 2 ? 11 : 10 }, (_, i) => { const n = cfg.players === 2 ? i : i + 1; return [n ? String(n) : 'None', n]; })), pick('Difficulty', 'level', LEVELS.map((l, i) => [l[0], i])), pick('Laps', 'laps', [1, 2, 3, 5, 10, 20].map(n => [String(n), n])), pick('Weather', 'weather', WEATHER), pick('Time of day', 'time', [['Night', 'night'], ['Day', 'day']]), pick('Starting tyres', 'tyre', [['Auto', 'auto'], ...Object.entries(COMP).map(([k, c]) => [dot(k) + c.name, k])]), pick('Tyre wear', 'wear', [['Off', 0], ['Race length', 1], ['Realistic', 2]]), pick('Track limits', 'limits', onoff), null,
       { label: 'Free practice', go: () => act.race(true) }, { label: 'Settings', go: () => U.show('settings', 'menu') }, { label: 'Controls', go: () => U.show('controls', 'menu') }]],
@@ -89,6 +89,7 @@ export function makeUI(cfg, teams, act, input, audio) {
   U.initMap = T => U.huds.forEach(h => h.initMap(T)); U.initRace = (R, players) => players.forEach((p, i) => U.huds[i].initRace(R, p.car, p.dev));
   U.ord = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
   U.result = R => { const o = R.order(), me = o.findIndex(x => x.human), two = o.filter(x => x.who), fl = Math.min(...o.flatMap(c => c.lapT)); $('resH').textContent = two.length ? me === 0 ? `Player ${o[0].who} won` : two.map(c => `Player ${c.who} ${U.ord(o.indexOf(c) + 1)}`).join(', ') : me === 0 ? 'You won' : 'You finished ' + U.ord(me + 1); $('resT').innerHTML = '<tr><th></th><th>Team</th><th>Tyres</th><th class="n">Time</th><th class="n">Best lap</th></tr>' + o.map((c, i) => { const b = c.lapT.length ? Math.min(...c.lapT) : null; return `<tr class="${c.human ? 'me' : ''}"><td class="n">${i + 1}</td><td><span class="sw" style="background:${c.team.map}"></span>${c.team.name}${c.who ? ', Player ' + c.who : ''}</td><td><span class="tys">${c.stints.slice(-5).map(dot).join('')}</span></td><td class="n">${c.done ? i && o[0].done ? '+' + (c.total - o[0].total).toFixed(3) : fmt(c.total) : 'On track'}${c.pen ? `<small>${c.pen} s penalty</small>` : ''}</td><td class="n${b === fl ? ' fl' : ''}">${fmt(b)}</td></tr>`; }).join(''); };
+  U.venue = (V, best) => { const b = Object.values(best[V.id] || {}).filter(Boolean); $('venue').innerHTML = `${V.name}<span>${(V.length / 1000).toFixed(3)} km</span><span>${V.turns} turns</span>${b.length ? `<span>Best ${fmt(Math.min(...b))}</span>` : ''}`; };
   U.menuNote = t => { $('menuN').textContent = t; };
   U.pauseNote = t => { $('pauseN').textContent = t || ''; };
   input.onDevice = () => U.keys(); return U;

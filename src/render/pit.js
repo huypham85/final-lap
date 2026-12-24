@@ -22,7 +22,7 @@ export function makePit(T, refl, road, U, lampOf) {
       if((abs(ps-${f(G.lim0)})<.28||abs(ps-${f(G.lim1)})<.28)&&d>9.6&&d<20.){paint=1.;pc=vec3(.62,.03,.025);}
       asphalt=mix(asphalt,pc*(.75+.35*agg),paint*(.6+.4*smoothstep(.2,.5,n2(w*6.))));
       float edge=0.*`);
-  fs = swap(fs, /vec3 light=vec3\([^;]*;/, m => `${m}if(ps>-187.&&ps<107.)light+=vec3(.72,.7,.65)*exp(-max(0.,24.2-d)*.34)*(.8+.2*cos(ps*.476))+vec3(.42)*smoothstep(3.4,.4,abs(mod(ps-${f(G.boxAt(0))}+13.2,26.4)-13.2-.6)-1.8)*smoothstep(4.,1.,abs(d-19.4));`);
+  fs = swap(fs, /vec3 light=vec3\([^;]*;/, m => `${m}if(ps>${f(G.mid - 147)}&&ps<${f(G.mid + 147)})light+=vec3(.72,.7,.65)*exp(-max(0.,24.2-d)*.34)*(.8+.2*cos(ps*.476))+vec3(.42)*smoothstep(3.4,.4,abs(mod(ps-${f(G.boxAt(0))}+13.2,26.4)-13.2-.6)-1.8)*smoothstep(4.,1.,abs(d-19.4));`);
   const m = new THREE.ShaderMaterial({ uniforms: U, vertexShader: road.material.vertexShader, fragmentShader: fs, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), lane = new THREE.Mesh(g, m); lane.frustumCulled = false; road.add(lane);
 
   // --- concrete: the lane side and top of the pit wall, its nose, and the walls that lead in and out

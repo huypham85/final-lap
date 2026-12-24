@@ -25,3 +25,5 @@ let last = -1;
 export function overcast(k) { // 0 clear sky, 1 solid cloud
   if (Math.abs(k - last) < .004) return; last = k; const on = DAY.value; SUN.value = 1 - k; if (on) FOG.copy(CLEAR).lerp(GREY, k); else FOG.copy(NIGHT); C.copy(WHITE).lerp(DULL, k); for (const e of mats) if (on) e.m.color.copy(e.day).multiply(C); else e.m.color.copy(e.night);
 }
+// a new circuit is about to be built: back to night, and let go of everything in the old one
+export function clearDay() { if (DAY.value) setDay(false); colours.length = insts.length = mats.length = 0; last = -1; }

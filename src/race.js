@@ -35,7 +35,8 @@ export function makeRace(T, { cars, laps, free, wear = 1, limits: strict = 1, ty
     // the crew chief decides once a lap, well before the way in
     if (!c.human && !c.done && !free && !p.on) { if (r > -900 && r < -700 && c.dist > 0 && !p.seen) { p.seen = true; const a = R.advise(c); p.want = a.stop === 0; if (p.want) p.to = a.to; } else if (r > 0) p.seen = false; }
     if (!p.on && !c.done) {
-      const into = p.want && r > T.pit.r0 && r < T.pit.r0 + 25 && c.u > 3, there = z === 2 && c.d > 10.1;
+      // a fast approach has to brake for the lane before the way in even begins
+      const v0 = 21.7 ** 2 + 16 * T.grip * c.tg * (T.pit.lim0 - 4 - T.pit.r0), into = p.want && r > T.pit.r0 - Math.max(0, c.speed ** 2 - v0) / (16 * T.grip * c.tg) - 10 && r < T.pit.r0 + 25 && c.u > 3, there = z === 2 && c.d > 10.1;
       if (into || there) { Object.assign(p, { on: true, served: false, t0: R.t, fined: false }); if (c.human) { p.auto = p.want; p.to = R.nextFor(c); } else p.to ??= R.nextFor(c); R.events.push({ k: 'pitin', c }); }
     }
     c.limit = p.on && r > T.pit.lim0 && r < T.pit.lim1 && c.d > 9 ? T.pit.speed : 0;
@@ -44,7 +45,7 @@ export function makeRace(T, { cars, laps, free, wear = 1, limits: strict = 1, ty
     const queue = !p.served && R.queue(c); if (!p.served && !queue && c.speed < 1 && Math.abs(r - b) < (auto ? 7 : 2.6) && Math.abs(c.d - T.pit.box) < (auto ? 3.5 : 1.9)) { p.served = true; c.svc = { from: c.tyre.k, t: 0, dur: 2.1 + Math.random() * .9 + (Math.random() < .07 ? 1.6 : 0), k: 0 }; R.events.push({ k: 'box', c }); }
     // knocked past the box: drive on and try again next lap
     if (auto && !p.served && z === 2) { p.slow = c.speed < 1 && !queue ? (p.slow || 0) + dt : 0; if (p.slow > 3) p.served = p.missed = true; }
-    if (r > T.pit.r1 - 4 || (r > T.pit.b && c.d < 7) || !z) { R.events.push({ k: 'pitout', c, stop: p.served && !p.missed }); Object.assign(p, { on: false, want: !!p.missed, to: p.missed ? p.to : null, missed: false, slow: 0 }); }
+    if (r > T.pit.r1 - 4 || (r > T.pit.b && c.d < 7) || (!z && (r > 0 || r < T.pit.r0 - 320))) { R.events.push({ k: 'pitout', c, stop: p.served && !p.missed }); Object.assign(p, { on: false, want: !!p.missed, to: p.missed ? p.to : null, missed: false, slow: 0 }); }
   }
   // track limits: three warnings, then 5 s each time all four wheels go over the white line.
   // One trip counts once, until the car has been back for a second; being knocked off is forgiven.

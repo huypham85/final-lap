@@ -1,5 +1,6 @@
 // Track geometry. Pure maths, shared by physics, AI and rendering.
 // Ground plane is (x, y); left of travel is +d.
+import { circuit } from './circuits.js';
 // Hanoi Circuit, 23 turns, run anticlockwise. Metres east and north of 21.018 N 105.762 E.
 // The purpose-built part and the streets follow OpenStreetMap (c) OpenStreetMap contributors, ODbL;
 // the far end of Le Quang Dao (T6 to T9) follows the published 23-turn map and the 5.607 km lap.
@@ -40,26 +41,30 @@ function shape(CONTROL) {
   r = resample(r.pts, STEP); return resample(r.pts, STEP);
 }
 
-export function makeTrack() {
-  let far = 60, r; for (let q = 0; q < 6; q++) { r = shape(layout(far)); far += (LENGTH - r.total) / 2; }
+export function makeTrack(id = 'hanoi') {
+  const V = circuit(id), hanoi = V.id === 'hanoi'; let far = 60, r;
+  if (hanoi) for (let q = 0; q < 6; q++) { r = shape(layout(far)); far += (LENGTH - r.total) / 2; }
+  else { // the survey is a few metres off the published lap: scale it to match, about the point it is drawn around
+    let k = 1; for (let q = 0; q < 4; q++) { r = shape(V.pts.map(([x, y]) => [400 + (x - 400) * k, y * k])); k *= V.length / r.total; } far = k; }
   const n = r.pts.length, length = r.total, ds = length / n;
   const X = new Float64Array(n), Y = new Float64Array(n), TX = new Float64Array(n), TY = new Float64Array(n), K = new Float64Array(n);
   r.pts.forEach((p, i) => { X[i] = p[0]; Y[i] = p[1]; });
   for (let i = 0; i < n; i++) { const a = mod(i - 1, n), b = (i + 1) % n, dx = X[b] - X[a], dy = Y[b] - Y[a], l = Math.hypot(dx, dy); TX[i] = dx / l; TY[i] = dy / l; }
   for (let i = 0; i < n; i++) { const a = mod(i - 2, n), b = (i + 2) % n; K[i] = (TX[a] * TY[b] - TY[a] * TX[b]) / (4 * ds); }
-  const T = { n, length, ds, X, Y, TX, TY, K, wet: 1, grip: 1, far };
+  const T = { venue: V, n, length, ds, X, Y, TX, TY, K, wet: 1, grip: 1, far };
   // 0 = dry, 1 = soaked. Dry asphalt holds about 30% better.
   T.setWet = w => { T.wet = w; T.grip = 1 + .3 * (1 - w); };
   // start line on the main straight
   const near = (x, y) => { let k = 0, e = 1e9; for (let i = 0; i < n; i++) { const d = (X[i] - x) ** 2 + (Y[i] - y) ** 2; if (d < e) { e = d; k = i; } } return k; };
-  const si = near(158, -344);
+  const si = hanoi ? near(158, -344) : near(...V.line);
   T.startS = si * ds;
   // walls: close on the avenues, further back in the purpose-built part. wall[0] is the left side.
-  const s0 = near(452, -20), s1 = near(428, 151); T.street = new Uint8Array(n); for (let i = s0; i !== s1; i = (i + 1) % n) T.street[i] = 1;
-  const pit0 = near(-60, -506), pit1 = near(300, -236); T.wall = [1, -1].map(q => {
+  T.street = new Uint8Array(n).fill(V.street ? 1 : 0); if (hanoi) { const s0 = near(452, -20), s1 = near(428, 151); for (let i = s0; i !== s1; i = (i + 1) % n) T.street[i] = 1; }
+  const pit = T.pit = { ...V.pit }, [tight, open] = V.gap || [9.4, 14]; T.rel = s => mod(s - T.startS + length / 2, length) - length / 2;
+  const pit0 = hanoi ? near(-60, -506) : si + Math.round((pit.r0 + 45) / ds), pit1 = hanoi ? near(300, -236) : si + Math.round((pit.r1 - 50) / ds); T.wall = [1, -1].map(q => {
     const w = new Float64Array(n);
     for (let i = 0; i < n; i++) {
-      let v = T.street[i] ? 9.4 : 14; const bend = Math.abs(K[i]); if (T.street[i] && bend > .008 && K[i] * q < 0) v = 14; if (i > pit0 && i < pit1) v = q > 0 ? 9.6 : 11;
+      let v = T.street[i] ? tight : 14; const bend = Math.abs(K[i]); if (T.street[i] && bend > .008 && K[i] * q < 0) v = open; if (i > pit0 && i < pit1) v = q > 0 ? 9.6 : 11;
       for (let j = -8; j <= 8; j++) { const k = K[mod(i + j, n)] * q; if (k > 0) v = Math.min(v, .74 / k); }
       for (let j = 0; j < n; j += 3) { const a = Math.abs(mod(j - i + n / 2, n) - n / 2); if (a < 45) continue; const dx = X[j] - X[i], dy = Y[j] - Y[i], l = -dx * TY[i] + dy * TX[i]; if (l * q > 0) v = Math.min(v, Math.hypot(dx, dy) / 2 - 1.4); }
       w[i] = Math.max(8.7, v);
@@ -69,13 +74,11 @@ export function makeTrack() {
   });
   // Pit lane, left of the start straight. Metres after the start line; d is the distance left of the centre line.
   // r0..a: way in, a..b: behind the pit wall, b..r1: way out. Speed limit from lim0 to lim1.
-  const pit = T.pit = { r0: -300, a: -225, b: 135, r1: 230, lim0: -212, lim1: 118, wall: 10.6, lane: 13.4, box: 19.2, face: 24, mid: -40, bay: 13.2, speed: 80 / 3.6 };
   pit.boxAt = k => pit.mid + (2 * k - 10) * pit.bay;
-  T.rel = s => mod(s - T.startS + length / 2, length) - length / 2;
   const sm = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
   pit.path = r => r < 0 ? 5.2 + (pit.lane - 5.2) * sm(pit.r0 + 2, pit.a - 3, r) : pit.lane - (pit.lane - 5.6) * sm(pit.b - 7, pit.r1 - 2, r);
   T.zone = new Uint8Array(n); T.out = Float64Array.from(T.wall[0]); // zone 1: open to the pit lane, 2: beside the pit wall
-  for (let i = 0; i < n; i++) { const r = T.rel(i * ds); if (r < pit.r0 || r > pit.r1) continue; T.zone[i] = r >= pit.a && r <= pit.b ? 2 : 1; T.out[i] = r < 0 ? 13.9 + 3.1 * sm(-300, -240, r) + 6.7 * sm(-215, -187, r) : 14 + 3 * (1 - sm(135, 228, r)) + 6.7 * (1 - sm(107, 131, r)); }
+  for (let i = 0; i < n; i++) { const r = T.rel(i * ds); if (r < pit.r0 || r > pit.r1) continue; T.zone[i] = r >= pit.a && r <= pit.b ? 2 : 1; T.out[i] = r < 0 ? 13.9 + 3.1 * sm(pit.r0, pit.a - 15, r) + 6.7 * sm(pit.a + 10, pit.a + 38, r) : 14 + 3 * (1 - sm(pit.b, pit.r1 - 2, r)) + 6.7 * (1 - sm(pit.b - 28, pit.b - 4, r)); }
   T.outAt = s => T.out[Math.floor(mod(s, length) / ds) % n];
   T.side = (i, q) => q > 0 && T.zone[i] === 1 ? T.out : T.wall[q > 0 ? 0 : 1]; // the wall you see: beside the way in and out it is the pit lane's outer one
   T.edge = (s, q) => { const f = mod(s, length) / ds, i = Math.floor(f) % n, w = T.side(i, q); return w[i] + (w[(i + 1) % n] - w[i]) * (f - Math.floor(f)); };
@@ -94,7 +97,7 @@ export function makeTrack() {
     return { i: bi, s: mod(bi * ds + dx * TX[bi] + dy * TY[bi], length), d: -dx * TY[bi] + dy * TX[bi] };
   };
   // standing water: [distance after start line, length, lateral centre, width]
-  T.puddles = [[140, 60, -4, 3], [700, 60, 4, 3], [1080, 50, -4, 3], [1690, 70, 4, 3.2], [2260, 60, -3.8, 3], [2790, 70, 4, 3], [3280, 55, -4, 3], [3900, 50, 3.6, 3.2], [4390, 60, -3.6, 3], [4900, 55, 3.6, 3.2]].map(([s, l, d, w]) => ({ s: mod(s + T.startS, length), l, d, w }));
+  T.puddles = (V.puddles || Array.from({ length: 10 }, (_, i) => [140 + (i + (i * 7 % 5) * .09) * length / 10.6, 50 + i * 13 % 25, i % 2 ? 3.9 : -3.9, 3.1])).map(([s, l, d, w]) => ({ s: mod(s + T.startS, length), l, d, w }));
   T.water = (s, d) => {
     let w = .22;
     for (const p of T.puddles) { let e = mod(s - p.s + length / 2, length) - length / 2; e /= p.l / 2; const f = (d - p.d) / (p.w / 2); w += .78 * Math.exp(-(e * e) * 1.2 - f * f * .9); }
