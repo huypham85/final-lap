@@ -20,6 +20,8 @@ export function hurt(c, part, i, dv, x, y) {
 }
 export const needsWork = c => !!c.dmg && (c.dmg.wing[0] + c.dmg.wing[1] > .5 || c.dmg.rear > .5 || c.dmg.flat.some(f => f));
 export const broken = c => !!c.dmg && c.dmg.sus.some(s => s >= 1);
+// lap time lost, as a share of a clean lap: fitted to laps driven with each part broken, on all four circuits
+export const lapLoss = d => !d ? 0 : .056 * (d.wing[0] + d.wing[1]) / 2 + .034 * d.floor + .058 * d.rear + .125 * Math.max(0, d.rear - .6) + d.sus.reduce((a, s, i) => a + s * (i < 2 ? .031 : .046), 0) + (d.flat[2] || d.flat[3] ? .215 : d.flat[0] || d.flat[1] ? .125 : 0);
 // soft bumps spring back, hard ones crumple
 const bounce = vn => clamp(.32 - .03 * vn, .04, .32);
 

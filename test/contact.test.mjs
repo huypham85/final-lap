@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { makeTrack } from '../src/track.js'; import * as P from '../src/physics.js'; import { collide, hurt, newDamage, needsWork } from '../src/contact.js'; import { makeRace } from '../src/race.js';
+import { makeTrack } from '../src/track.js'; import * as P from '../src/physics.js'; import { collide, hurt, newDamage, needsWork, lapLoss } from '../src/contact.js'; import { makeRace } from '../src/race.js';
 const T = makeTrack(), S = P.SPEC, DT = P.DT; T.setWet(0);
 const car = (x, y, h, v, frail = 1) => Object.assign(P.makeCar(), { x, y, h, vx: v * Math.cos(h), vy: v * Math.sin(h), speed: v, frail, dmg: newDamage() });
 const mom = cs => cs.reduce((a, c) => [a[0] + c.vx, a[1] + c.vy, a[2] + c.x * c.vy - c.y * c.vx + c.r * S.Iz / S.m], [0, 0, 0]), en = cs => cs.reduce((a, c) => a + .5 * S.m * (c.vx ** 2 + c.vy ** 2) + .5 * S.Iz * c.r ** 2, 0);
@@ -22,4 +22,10 @@ test('a wrecked car parks at the side, is cleared away, and the race goes on; a 
   const R = makeRace(T, { laps: 3, weather: 'dry', damage: 2, cars: [0, 1, 2, 3].map(i => ({ team: i, skill: .85, box: i })) }), ev = []; let slow = 0; const [a, b] = R.cars; let done = 0;
   for (let i = 0; i < 500 / DT && !R.cars.every(c => c.done || c.out && c.gone); i++) { R.step(DT); if (!done && R.t > 30) { done = 1; a.dmg.sus[1] = 1; a.bang.push({ part: 'wheel', i: 1, d: 1, x: a.x, y: a.y }); b.dmg.wing[0] = 1; } if (R.cars.some(c => c.caution)) slow++; ev.push(...R.events.splice(0)); }
   assert(a.out && a.gone && !a.done); assert.equal(R.order().at(-1), a); assert(ev.some(e => e.k === 'out') && ev.some(e => e.k === 'clear')); assert(slow > 0); assert(b.done && b.stops >= 1 && b.dmg.wing[0] < 1); assert(ev.find(e => e.k === 'go4' && e.c === b).t > 7); assert(R.cars.slice(1).every(c => c.done));
+});
+test('the time the car status says damage costs is the time it really costs', () => {
+  const lap = f => { const R = makeRace(T, { laps: 9, weather: 'dry', wear: 0, tyre: 'M', safety: 0, luck: 0, damage: 2, cars: [{ team: 0, skill: .9, box: 0 }] }), c = R.cars[0], laps = [];
+    for (let i = 0; i < 300 / DT && laps.length < 2; i++) { f(c.dmg); c.pit.want = c.pit.on = false; R.step(DT); for (const e of R.events.splice(0)) if (e.k === 'lap') laps.push(e.t); } return [laps[1], lapLoss(c.dmg) * R.lapRef]; };
+  const [clean, none] = lap(() => {}); assert.equal(none, 0); assert.equal(lapLoss(null), 0);
+  for (const [name, f] of [['front wing', d => d.wing.fill(1)], ['floor and suspension', d => { d.floor = 1; d.sus[0] = .5; }], ['puncture', d => { d.flat[1] = 1; }]]) { const [t, say] = lap(f); assert(Math.abs(t - clean - say) < 2, `${name}: ${(t - clean).toFixed(1)} s, shown ${say.toFixed(1)} s`); }
 });

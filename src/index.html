@@ -5,11 +5,18 @@
 <body data-screen="load" data-dev="kb">
 <canvas id="gl" aria-label="Race track"></canvas><div id="shade"></div>
 <div id="hud" aria-hidden="true">
-  <div class="tower"><div class="tlap"><u id="who"></u><span id="lapL">Lap</span><b id="lap">1</b><i id="lapN">/3</i></div><div id="scP"></div><div id="rows"></div></div>
+  <div class="tower"><div class="tlap"><u id="who"></u><span id="lapL">Lap</span><b id="lap">1</b><i id="lapN">/3</i></div><div id="scP"></div><div class="row th"><span></span><span></span><span></span><span></span><span>Tyre</span><span id="thP">Pit</span></div><div id="rows"></div></div>
   <div class="times"><div class="cur" id="tCur">0:00.0</div><div class="secs"><i id="s0">S1</i><i id="s1">S2</i><i id="s2">S3</i></div>
     <dl><dt>Last</dt><dd id="tLast">–</dd><dt>Best</dt><dd id="tBest">–</dd><dt>Track</dt><dd id="tRoad">–</dd></dl></div>
-  <div class="tyre"><div class="t1"><span id="tyB"></span><b id="tyN"></b><div class="ws"><i id="w0"></i><i id="w1"></i><i id="w2"></i><i id="w3"></i></div><em id="tyL"></em></div>
-    <div class="t2" id="tyP"><span id="tyK"></span><b id="tyS">Pit stop</b><span id="tyJ"></span><span id="tyT"></span></div><div class="t2" id="dmP"><b id="dmT"></b></div></div>
+  <div class="tyre"><div class="t1"><span id="tyB"></span><b id="tyN"></b><em id="tyL"></em></div>
+    <div class="cs2"><svg class="car" viewBox="0 0 100 190">
+      <path id="dS0" d="M42 41L22 40M41 50L22 50"/><path id="dS1" d="M58 41L78 40M59 50L78 50"/><path id="dS2" d="M44 153L22 147M44 161L22 157"/><path id="dS3" d="M56 153L78 147M56 161L78 157"/>
+      <path class="nb" d="M46 7h8l5 50H41zM44 148h12v26H44z"/><path id="dFl" d="M41 57h18l5 17 11 9-2 44-13 25H40L27 127l-2-44 11-9z"/><path class="hl" d="M43 84v-9q0-10 7-10t7 10v9M50 65v-9"/>
+      <path id="dW0" d="M44 11L13 15l-3 13 34-5z"/><path id="dW1" d="M56 11l31 4 3 13-34-5z"/><path id="dR" d="M22 172h56v12H22z"/>
+      <g class="wh"><rect x="6" y="31" width="16" height="28" rx="3"/><rect x="78" y="31" width="16" height="28" rx="3"/><rect x="3" y="136" width="19" height="31" rx="3"/><rect x="78" y="136" width="19" height="31" rx="3"/></g>
+      <rect id="w0" x="6" y="31" width="16" height="28" rx="3"/><rect id="w1" x="78" y="31" width="16" height="28" rx="3"/><rect id="w2" x="3" y="136" width="19" height="31" rx="3"/><rect id="w3" x="78" y="136" width="19" height="31" rx="3"/></svg>
+      <div class="dl"><b id="dmT"></b><span id="dmL"></span></div></div>
+    <div class="t2" id="tyP"><span id="tyK"></span><b id="tyS">Pit stop</b><span id="tyJ"></span><span id="tyT"></span></div></div>
   <div id="lightsH"><i></i><i></i><i></i><i></i><i></i></div><div id="msg" role="status"></div>
   <svg id="map" viewBox="0 0 200 140"><path id="mapB"/><path id="mapP"/><path id="mapS"/><g id="mapC"></g></svg>
   <svg id="dash" viewBox="0 0 240 240">
