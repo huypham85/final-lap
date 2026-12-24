@@ -48,3 +48,7 @@ test('a car spun in the pit entry is put straight and still makes its stop', () 
   const R = makeRace(T, { laps: 4, weather: 'wet', wear: 0, tyre: 'W', safety: 0, cars: [{ team: 0, skill: null, box: 3 }] }), c = R.cars[0]; for (let i = 0; i < 20 / DT && R.phase === 'grid'; i++) R.step(DT);
   P.placeCar(c, T, T.startS + T.pit.a + 8, T.pit.lane + 1, 0); c.h += Math.PI / 2; c.ps = c.s; c.dist = T.length + T.pit.a + 8; c.pit.want = true; c.pit.on = c.pit.auto = true; c.pit.to = 'I'; for (let i = 0; i < 40 / DT && !c.stops; i++) R.step(DT); assert.equal(c.stops, 1);
 });
+test('a stop that is still owed is for another compound, and never at the end of the last lap', () => {
+  const o = { laps: 5, mode: 1, wetAt: () => 0, mustStop: true, used: ['M'] }; for (const left of [4.16, 3.16, 2.16]) { const p = plan({ ...o, tyre: makeTyre('M', 5, 1), left }); assert.notEqual(p.to, 'M'); assert(p.stop != null && p.stop < Math.floor(left), `${left}: ${p.stop}`); }
+  assert.equal(plan({ ...o, tyre: makeTyre('M', 5, 1), left: 1.16 }).stop, 0); assert.equal(plan({ ...o, tyre: makeTyre('M', 5, 1), left: .16 }).stop, null);
+});

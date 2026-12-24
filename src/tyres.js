@@ -31,12 +31,13 @@ export const bestFor = wet => KEYS.reduce((a, k) => gripOf(k, wet) > gripOf(a, w
 
 // Race plan: the cheapest way to the flag from here. wetAt(n) = road wetness n laps from now.
 // Returns { cost, stop: laps until the first stop (or null), to: compound }.
-export function plan({ tyre, left, laps, mode, wetAt, lapTime = 112, pitCost = 22, mustStop = false, bias = () => 0 }) {
+export function plan({ tyre, left, laps, mode, wetAt, lapTime = 112, pitCost = 22, mustStop = false, used = [], bias = () => 0 }) {
   const wets = Array.from({ length: Math.ceil(left) + 1 }, (_, n) => wetAt(n + .5));
   const stint = (k, w0, from, to) => { let c = 0, w = w0; const life = lifeOf(k, laps, mode); for (let n = from; n < to; n++) { const r = wearRate(k, wets[n]) / life; c += lapTime * .55 * (1 / (gripOf(k, wets[n]) * wearGrip(w + r / 2)) - 1); w += r; } return c; };
   const L = Math.ceil(left); let best = { cost: mustStop ? 1e6 + stint(tyre.k, worn(tyre), 0, L) : stint(tyre.k, worn(tyre), 0, L), stop: null, to: null };
-  for (let a = 0; a < L; a++) { const c0 = stint(tyre.k, worn(tyre), 0, a) + pitCost + bias(a);
-    for (const k of KEYS) { const c1 = c0 + stint(k, 0, a, L); if (c1 < best.cost) best = { cost: c1, stop: a, to: k };
-      if (L > 6 && c0 + pitCost < best.cost) for (let b = a + 2; b < L; b++) { const c2 = c0 + stint(k, 0, a, b) + pitCost; if (c2 >= best.cost) continue; for (const j of KEYS) { const c3 = c2 + stint(j, 0, b, L); if (c3 < best.cost) best = { cost: c3, stop: a, to: k }; } } } }
+  // with a stop still owed, the plan has to include a compound not used yet; and a stop at the end of the last lap comes after the flag
+  const fresh = k => !mustStop || !used.includes(k); for (let a = 0; a < L - 1; a++) { const c0 = stint(tyre.k, worn(tyre), 0, a) + pitCost + bias(a);
+    for (const k of KEYS) { const c1 = c0 + stint(k, 0, a, L); if (fresh(k) && c1 < best.cost) best = { cost: c1, stop: a, to: k };
+      if (L > 6 && c0 + pitCost < best.cost) for (let b = a + 2; b < L - 1; b++) { const c2 = c0 + stint(k, 0, a, b) + pitCost; if (c2 >= best.cost) continue; for (const j of KEYS) { if (!fresh(k) && !fresh(j)) continue; const c3 = c2 + stint(j, 0, b, L); if (c3 < best.cost) best = { cost: c3, stop: a, to: k }; } } } }
   return best;
 }
