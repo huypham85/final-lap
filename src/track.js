@@ -1,0 +1,117 @@
+// Track geometry. Pure maths, shared by physics, AI and rendering.
+// Ground plane is (x, y); left of travel is +d.
+// Hanoi Circuit, 23 turns, run anticlockwise. Metres east and north of 21.018 N 105.762 E.
+// The purpose-built part and the streets follow OpenStreetMap (c) OpenStreetMap contributors, ODbL;
+// the far end of Le Quang Dao (T6 to T9) follows the published 23-turn map and the 5.607 km lap.
+const LENGTH = 5607;
+const PIT = [[-101,-535],[-81,-524],[134,-362],[250,-274],[343,-203]];                                                   // T23, start straight
+const T1_5 = [[381,-175],[391,-165],[391,-157],[387,-150],[373,-145],[345,-137],[329,-126],[314,-99],[313,-74],[318,-50],[333,-32],[349,-19],[369,-8],[391,-2],[409,0],[425,-3],[438,-7],[450,-18],[458,-40],[463,-68],[469,-96],[483,-119],[506,-142],[530,-168]];
+const OUT = [[572,-214],[612,-265],[650,-306],[697,-350],[726,-382],[782,-453],[822,-507],[873,-573],[920,-631],[960,-683]]; // Le Quang Dao, away
+const LOOP = [[-10,0],[8,-6],[22,-17],[42,-16],[58,0],[60,20],[48,36],[28,40],[8,33],[-14,30]];                           // T6 to T9: [along, left] of the avenue
+const BACK = [[961,-637],[919,-585],[821,-453],[794,-419],[751,-362],[719,-308],[695,-270],[676,-238],[629,-174],[596,-134],[572,-104],[551,-70],[537,-30],[525,25],[514,90],[508,149],[504,193],[500,260],[500,318],[503,394],[506,457],[518,544],[525,598]]; // T10, Le Duc Tho
+const T11_13 = [[529,620],[529,636],[522,648],[508,653],[490,649],[474,635],[463,608],[440,466],[433,421],[426,366],[424,316],[426,276],[428,233],[434,180],[433,163],[427,150],[414,143],[395,140]];
+const T14_22 = [[369,137],[342,128],[316,118],[288,114],[259,112],[235,110],[220,106],[208,97],[193,72],[163,41],[132,19],[115,-7],[110,-29],[104,-122],[90,-149],[67,-168],[29,-175],[-34,-179],[-64,-193],[-81,-216],[-88,-250],[-87,-332],[-94,-358],[-110,-376],[-141,-391],[-178,-400],[-215,-404],[-238,-409],[-252,-420],[-250,-440],[-206,-478],[-150,-528],[-126,-538]];
+const layout = L => { const o = [960 + .608 * L, -683 - .794 * L]; const mid = (a, b) => [.2, .4, .6, .8].map(t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); const lp = LOOP.map(([a, b]) => [o[0] + .608 * a + .794 * b, o[1] - .794 * a + .608 * b]);
+  return [...PIT, ...T1_5, ...OUT, ...mid(OUT.at(-1), lp[0]), ...lp, ...mid(lp.at(-1), BACK[0]), ...BACK, ...T11_13, ...T14_22]; };
+export const HALF_WIDTH = 6.5, KERB = 1.3, STEP = 2;
+const mod = (a, n) => ((a % n) + n) % n;
+
+function resample(pts, step) {
+  const L = [0];
+  for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; L.push(L[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+  const total = L[pts.length], n = Math.round(total / step), out = []; let j = 0;
+  for (let i = 0; i < n; i++) {
+    const s = i * total / n; while (L[j + 1] < s) j++;
+    const t = (s - L[j]) / (L[j + 1] - L[j]), a = pts[j], b = pts[(j + 1) % pts.length];
+    out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+  }
+  return { pts: out, total };
+}
+
+function shape(CONTROL) {
+  const raw = [], m = CONTROL.length;
+  for (let i = 0; i < m; i++) { // cardinal spline with chord-scaled tangents: survey points are unevenly spaced
+    const [p0, p1, p2, p3] = [-1, 0, 1, 2].map(k => CONTROL[mod(i + k, m)]), D = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), d0 = D(p0, p1), d1 = D(p1, p2), d2 = D(p2, p3);
+    const t1 = [0, 1].map(a => ((p1[a] - p0[a]) / d0 * d1 + (p2[a] - p1[a]) / d1 * d0) / (d0 + d1) * d1), t2 = [0, 1].map(a => ((p2[a] - p1[a]) / d1 * d2 + (p3[a] - p2[a]) / d2 * d1) / (d1 + d2) * d1);
+    for (let k = 0; k < 40; k++) { const t = k / 40, u = t * t, w = u * t; raw.push([0, 1].map(a => p1[a] * (2 * w - 3 * u + 1) + t1[a] * (w - 2 * u + t) + p2[a] * (3 * u - 2 * w) + t2[a] * (w - u))); }
+  }
+  let r = resample(raw, STEP);
+  for (let q = 0; q < 30; q++) r.pts = r.pts.map((p, i) => { const a = r.pts[mod(i - 1, r.pts.length)], b = r.pts[(i + 1) % r.pts.length]; return [(a[0] + 2 * p[0] + b[0]) / 4, (a[1] + 2 * p[1] + b[1]) / 4]; });
+  r = resample(r.pts, STEP); return resample(r.pts, STEP);
+}
+
+export function makeTrack() {
+  let far = 60, r; for (let q = 0; q < 6; q++) { r = shape(layout(far)); far += (LENGTH - r.total) / 2; }
+  const n = r.pts.length, length = r.total, ds = length / n;
+  const X = new Float64Array(n), Y = new Float64Array(n), TX = new Float64Array(n), TY = new Float64Array(n), K = new Float64Array(n);
+  r.pts.forEach((p, i) => { X[i] = p[0]; Y[i] = p[1]; });
+  for (let i = 0; i < n; i++) { const a = mod(i - 1, n), b = (i + 1) % n, dx = X[b] - X[a], dy = Y[b] - Y[a], l = Math.hypot(dx, dy); TX[i] = dx / l; TY[i] = dy / l; }
+  for (let i = 0; i < n; i++) { const a = mod(i - 2, n), b = (i + 2) % n; K[i] = (TX[a] * TY[b] - TY[a] * TX[b]) / (4 * ds); }
+  const T = { n, length, ds, X, Y, TX, TY, K, wet: 1, grip: 1, far };
+  // 0 = dry, 1 = soaked. Dry asphalt holds about 30% better.
+  T.setWet = w => { T.wet = w; T.grip = 1 + .3 * (1 - w); };
+  // start line on the main straight
+  const near = (x, y) => { let k = 0, e = 1e9; for (let i = 0; i < n; i++) { const d = (X[i] - x) ** 2 + (Y[i] - y) ** 2; if (d < e) { e = d; k = i; } } return k; };
+  const si = near(158, -344);
+  T.startS = si * ds;
+  // walls: close on the avenues, further back in the purpose-built part. wall[0] is the left side.
+  const s0 = near(452, -20), s1 = near(428, 151); T.street = new Uint8Array(n); for (let i = s0; i !== s1; i = (i + 1) % n) T.street[i] = 1;
+  const pit0 = near(-60, -506), pit1 = near(300, -236); T.wall = [1, -1].map(q => {
+    const w = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      let v = T.street[i] ? 9.4 : 14; const bend = Math.abs(K[i]); if (T.street[i] && bend > .008 && K[i] * q < 0) v = 14; if (i > pit0 && i < pit1) v = q > 0 ? 9.6 : 11;
+      for (let j = -8; j <= 8; j++) { const k = K[mod(i + j, n)] * q; if (k > 0) v = Math.min(v, .74 / k); }
+      for (let j = 0; j < n; j += 3) { const a = Math.abs(mod(j - i + n / 2, n) - n / 2); if (a < 45) continue; const dx = X[j] - X[i], dy = Y[j] - Y[i], l = -dx * TY[i] + dy * TX[i]; if (l * q > 0) v = Math.min(v, Math.hypot(dx, dy) / 2 - 1.4); }
+      w[i] = Math.max(8.7, v);
+    }
+    let u = w.map((_, i) => { let m = 99; for (let j = -7; j <= 7; j++) m = Math.min(m, w[mod(i + j, n)]); return m; });
+    for (let p = 0; p < 30; p++) u = u.map((v, i) => (u[mod(i - 1, n)] + 2 * v + u[(i + 1) % n]) / 4); return u;
+  });
+  T.edge = (s, q) => { const f = mod(s, length) / ds, i = Math.floor(f) % n, w = T.wall[q > 0 ? 0 : 1]; return w[i] + (w[(i + 1) % n] - w[i]) * (f - Math.floor(f)); };
+  // kerbs only where the road bends
+  T.kerb = Float64Array.from({ length: n }, (_, i) => { let k = 0; for (let j = -10; j <= 10; j++) k = Math.max(k, Math.abs(K[mod(i + j, n)])); return Math.max(0, Math.min(1, (k - .004) / .003)); });
+  T.at = (s, d = 0) => {
+    const f = mod(s, length) / ds, i = Math.floor(f) % n, j = (i + 1) % n, t = f - Math.floor(f);
+    const tx = TX[i] + (TX[j] - TX[i]) * t, ty = TY[i] + (TY[j] - TY[i]) * t;
+    return { x: X[i] + (X[j] - X[i]) * t - ty * d, y: Y[i] + (Y[j] - Y[i]) * t + tx * d, tx, ty, h: Math.atan2(ty, tx) };
+  };
+  T.project = (x, y, hint = -1) => {
+    let bi = 0, bd = 1e18;
+    const test = i => { const e = (x - X[i]) ** 2 + (y - Y[i]) ** 2; if (e < bd) { bd = e; bi = i; } };
+    if (hint < 0) for (let i = 0; i < n; i++) test(i); else for (let k = -12; k <= 12; k++) test(mod(hint + k, n));
+    const dx = x - X[bi], dy = y - Y[bi];
+    return { i: bi, s: mod(bi * ds + dx * TX[bi] + dy * TY[bi], length), d: -dx * TY[bi] + dy * TX[bi] };
+  };
+  // standing water: [distance after start line, length, lateral centre, width]
+  T.puddles = [[140, 60, -4, 3], [700, 60, 4, 3], [1080, 50, -4, 3], [1690, 70, 4, 3.2], [2260, 60, -3.8, 3], [2790, 70, 4, 3], [3280, 55, -4, 3], [3900, 50, 3.6, 3.2], [4390, 60, -3.6, 3], [4900, 55, 3.6, 3.2]].map(([s, l, d, w]) => ({ s: mod(s + T.startS, length), l, d, w }));
+  T.water = (s, d) => {
+    let w = .22;
+    for (const p of T.puddles) { let e = mod(s - p.s + length / 2, length) - length / 2; e /= p.l / 2; const f = (d - p.d) / (p.w / 2); w += .78 * Math.exp(-(e * e) * 1.2 - f * f * .9); }
+    return Math.min(1, w);
+  };
+  // minimum-curvature racing line, coarse to fine
+  const o = new Float64Array(n), lim = HALF_WIDTH - 1.35;
+  for (const k of [40, 24, 14, 8, 4, 2, 1]) for (let q = 0; q < 260; q++) for (let i = 0; i < n; i++) {
+    const a = mod(i - k, n), b = (i + k) % n;
+    const mx = (X[a] - TY[a] * o[a] + X[b] - TY[b] * o[b]) / 2, my = (Y[a] + TX[a] * o[a] + Y[b] + TX[b] * o[b]) / 2;
+    const want = -(mx - X[i]) * TY[i] + (my - Y[i]) * TX[i];
+    o[i] = Math.max(-lim, Math.min(lim, o[i] + (want - o[i]) * .6));
+  }
+  T.line = o; const LK = new Float64Array(n);
+  const px = i => X[i] - TY[i] * o[i], py = i => Y[i] + TX[i] * o[i];
+  for (let i = 0; i < n; i++) {
+    const a = mod(i - 4, n), b = (i + 4) % n, ax = px(i) - px(a), ay = py(i) - py(a), bx = px(b) - px(i), by = py(b) - py(i);
+    LK[i] = 2 * (ax * by - ay * bx) / (Math.hypot(ax, ay) * Math.hypot(bx, by) * Math.hypot(ax + bx, ay + by));
+  }
+  T.lineK = LK;
+  T.lineAt = s => { const f = mod(s, length) / ds, i = Math.floor(f) % n, t = f - Math.floor(f); return o[i] + (o[(i + 1) % n] - o[i]) * t; };
+  T.speedProfile = (grip) => {
+    const v = new Float64Array(n), mu = 1.32 * grip, kd = .5 * 1.2 * 4.0 / 800, cd = .5 * 1.2 * 1.3 / 800;
+    for (let i = 0; i < n; i++) { const den = Math.abs(LK[i]) - mu * kd; v[i] = den > 0 ? Math.min(95, Math.sqrt(mu * 9.81 / den)) : 95; }
+    const left = (i, u) => { const g = mu * (9.81 + kd * u * u), l = u * u * Math.abs(LK[i]); return Math.sqrt(Math.max(.05 * g * g, g * g - l * l)); };
+    for (let q = 0; q < 2; q++) for (let i = n - 1; i >= 0; i--) { const u = v[(i + 1) % n]; v[i] = Math.min(v[i], Math.sqrt(u * u + 2 * ds * (left(i, u) * .86 + cd * u * u))); }
+    return v;
+  };
+  return T;
+}
+export { mod };

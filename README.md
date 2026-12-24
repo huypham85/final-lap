@@ -1,0 +1,74 @@
+# Final Lap
+
+A sim racing game set on the Hanoi Circuit at night. It runs entirely in the browser, with a keyboard or an Xbox controller.
+
+![A Ferrari passing My Dinh National Stadium in the rain](docs/my-dinh.jpg)
+
+Hanoi built this circuit for a 2020 Formula 1 race that was cancelled. I'm an F1 fan from Hanoi, so I made a game of it with Claude Opus 5.6.
+
+## What's in it
+
+- The 5.607 km, 23-turn layout, run anticlockwise, with My Dinh National Stadium, the pit building and the surrounding tower blocks
+- Dry, light rain, heavy rain and changeable weather. Water on the road changes grip, braking distances and how much you can see
+- 1 to 10 opponents, four difficulty levels, races from 1 to 20 laps, and free practice
+- Tyre slip, downforce, slipstream and a battery boost, simulated 240 times a second
+- Optional steering assist, traction control, anti-lock brakes, automatic gearbox and racing line
+- Three cameras: chase, onboard and trackside
+
+| | |
+|---|---|
+| ![A car on a wet avenue lined with Vietnamese flags](docs/avenue.jpg) | ![Onboard view at over 300 km/h](docs/onboard.jpg) |
+
+## Run it
+
+You need [Node.js](https://nodejs.org) 22 or later and a browser with WebGL 2.
+
+```bash
+git clone https://github.com/huypham85/final-lap.git
+cd final-lap
+npm install
+npm run build
+```
+
+Then open `dist/index.html`. The whole game is that one file, a little under 1 MB, and it works offline.
+
+## Controls
+
+| | Xbox pad | Keyboard |
+|---|---|---|
+| Steer | Left stick | ← → |
+| Throttle | RT | ↑ |
+| Brake, reverse | LT | ↓ |
+| Boost | A | Space |
+| Gear up, gear down | RB, LB | E, Q |
+| Change camera | Y | C |
+| Look back | B | B |
+| Return to track | X | R |
+| Pause | Menu | Esc |
+
+Connect the controller by Bluetooth or cable, then press any button on it so the browser can see it.
+
+## Code
+
+| File | What it does |
+|---|---|
+| `src/physics.js` | Tyres, engine, gearbox, aerodynamics, walls and contact |
+| `src/track.js` | Circuit shape, wall distances, racing line and standing water |
+| `src/ai.js`, `src/race.js` | Opponents, race rules, timing and weather |
+| `src/render/` | Cars, city, crowd, rain and spray, drawn with [three.js](https://threejs.org) |
+| `src/audio.js` | Engine, tyre and rain sounds, all synthesised |
+| `src/ui.js`, `src/input.js` | Menus, race display, keyboard and gamepad |
+
+The car models and textures are generated in code, so there are no asset files to download.
+
+`npm test` runs the simulation without graphics. It checks that the AI laps cleanly in every weather, that a slow-reacting player can finish a lap, and that no building stands on the road.
+
+## How close is it to the real circuit?
+
+The permanent section and most of the street section follow OpenStreetMap coordinates. I estimated turns 6 to 9 from the published 23-turn map, because the map data has no detail there. The road is a constant 13 m wide and flat. Buildings use their real positions and heights where the map has them, but their looks are approximate.
+
+## Credits
+
+Circuit and city map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [ODbL](https://opendatacommons.org/licenses/odbl/). The typeface is Titillium Web, under the SIL Open Font License.
+
+This is a fan project. It is not affiliated with or endorsed by Formula 1, the FIA, the Hanoi Circuit or any team. Team names belong to their owners.

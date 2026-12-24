@@ -1,0 +1,125 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'; import { SPEC } from '../physics.js'; import { buildParts, merge } from './car-geo.js'; import AO from './ao.js';
+const FONT = '"Titillium Web", sans-serif', X0 = -2.6, LX = 5.5, HY = 1.1, LZ = 2.0;
+
+// ---------- livery: one canvas per team, projected from the sides and from above
+function livery(team, W) {
+  const k = W / LX, Hs = Math.round(HY * k), Ht = Math.round(LZ * k), H = Hs * 2 + Ht, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  const lum = h => { const n = parseInt(h.slice(1), 16); return (.3 * (n >> 16) + .59 * (n >> 8 & 255) + .11 * (n & 255)) / 255; }, on = h => lum(h) > .45 ? '#0c0d0f' : '#ffffff';
+  // side view: x forward, y up. The left side is mirrored, so its text is flipped back.
+  const side = (row, left) => {
+    g.save(); g.beginPath(); g.rect(0, row * Hs, W, Hs); g.clip(); g.translate(-X0 * k, (row + 1) * Hs); g.scale(k, -k); draw(poly => { g.beginPath(); poly.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.closePath(); }, 0);
+    const text = (t, x, y, h, col, o = {}) => { g.save(); g.translate(x, y); g.scale(left ? -1 : 1, -1); g.transform(1, 0, (o.skew ?? -.16), 1, 0, 0); g.font = `${o.w || 900} ${h * 1.36}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = col; g.fillText(t, 0, h * .06, o.max || 9); g.restore(); };
+    const pod = team.style === 'split' && left ? on(team.alt) : on(team.style === 'fade' ? team.alt : team.base); text(team.name.toUpperCase(), -.13, .53, .135, team.style === 'fade' ? '#ffffff' : pod, { max: .84 });
+    text(team.num, -1.38, .72, .2, team.style === 'nosecone' || team.style === 'line' ? '#ffffff' : on(team.style === 'chevron' ? team.alt : team.style === 'sweep' ? team.base : team.alt), { skew: -.2 });
+    text('NORDLYS', 1.42, .5, .06, on(team.base), { w: 700, max: .4 }); text('ORIEL', -.62, .84, .055, team.style === 'sweep' ? team.base : on(team.base), { w: 700, max: .3 });
+    text(team.name.toUpperCase(), -2.22, .68, .075, on(team.wing || team.base), { max: .42 }); text('KESTRAL', 2.3, .2, .055, on(team.base), { w: 700, max: .32 });
+    // panel gaps and fasteners
+    g.lineWidth = .0045; g.strokeStyle = '#0000008c'; for (const [x, a, b] of [[2.06, .1, .5], [1.02, .3, .72], [-.32, .62, 1.1], [-.92, .2, 1], [.34, .35, .72]]) { g.beginPath(); g.moveTo(x, a); g.lineTo(x - .05, b); g.stroke(); } g.beginPath(); g.moveTo(1.0, .6); g.lineTo(-.9, .605); g.stroke();
+    g.fillStyle = '#00000080'; for (let x = -.86; x < 1; x += .115) { g.beginPath(); g.arc(x, .625, .0055, 0, 7); g.fill(); }
+    for (let i = 0; i < 5; i++) { g.fillStyle = '#050607'; g.save(); g.translate(-.5 - i * .085, .66 - i * .018); g.rotate(-.5); g.fillRect(0, 0, .06, .011); g.restore(); }
+    g.restore();
+  };
+  const top = () => {
+    g.save(); g.beginPath(); g.rect(0, Hs * 2, W, Ht); g.clip(); g.translate(-X0 * k, Hs * 2 + Ht / 2); g.scale(k, k); draw(poly => { g.beginPath(); poly.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.closePath(); }, 1);
+    const text = (t, x, z, h, col, o = {}) => { g.save(); g.translate(x, z); g.rotate(o.r ?? Math.PI / 2); g.font = `900 ${h * 1.36}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = col; g.fillText(t, 0, h * .06, o.max || 9); g.restore(); };
+    text(team.num, 1.75, 0, .17, team.style === 'split' ? team.hi : on(team.base), { r: -Math.PI / 2 }); for (const q of [1, -1]) text(team.name.toUpperCase(), 2.36, .53 * q, .1, on(team.base), { max: .62, r: -Math.PI / 2 });
+    { const bg = { sweep: team.base, fade: team.alt, split: team.base }[team.style] || team.alt; text(team.name.toUpperCase(), -2.385, 0, .1, team.style === 'split' ? team.hi : on(bg), { r: -Math.PI / 2, max: .86 }); }
+    g.lineWidth = .0045; g.strokeStyle = '#0000008c'; for (const x of [2.06, 1.02, .34, -.92]) { g.beginPath(); g.moveTo(x, -.9); g.lineTo(x, .9); g.stroke(); } g.beginPath(); g.moveTo(1, -.3); g.lineTo(1, .3); g.stroke(); g.restore();
+  };
+  function draw(P, isTop) {
+    const { base, alt, hi, style } = team, F = (col, poly) => { g.fillStyle = col; P(poly); g.fill(); }, all = [[-2.7, -1.1], [3, -1.1], [3, 1.2], [-2.7, 1.2]], sym = (col, poly) => { F(col, poly); F(col, poly.map(([x, z]) => [x, -z])); };
+    F(base, all);
+    if (style === 'fade') { const q = g.createLinearGradient(1.2, 0, -.5, 0); q.addColorStop(0, base); q.addColorStop(1, alt); g.fillStyle = q; P([[-2.7, -1.1], [2, -1.1], [2, 1.2], [-2.7, 1.2]]); g.fill(); if (!isTop) { F(hi, [[1.9, .36], [.7, .4], [-.9, .3], [-1.6, .24], [-1.6, .215], [-.9, .27], [.7, .365], [1.9, .335]]); } else sym(hi, [[2.72, .93], [2.0, .93], [2.0, .8], [2.6, .8]]); F(hi, isTop ? [[2.9, -.2], [2.72, -.2], [2.72, .2], [2.9, .2]] : [[2.9, 0], [2.68, 0], [2.68, .4], [2.9, .4]]); }
+    if (style === 'sweep') { if (!isTop) { F(hi, [[-.1, 1.1], [-.62, 1.1], [-1.1, .5], [-1.6, .2], [-1.25, .2], [-.72, .56]]); F(alt, [[.7, .42], [-.2, .385], [-1.6, .2], [-1.6, 0], [.7, 0]]); } else { sym(hi, [[-.1, 0], [-.62, 0], [-1.1, .3], [-1.6, .5], [-1.2, .5], [-.72, .24]]); sym(alt, [[2.95, .95], [2.0, .95], [2.0, .82], [2.6, .82]]); } }
+    if (style === 'nosecone') { if (!isTop) { F(hi, [[2.95, 0], [2.36, 0], [2.24, .5], [2.95, .5]]); F(alt, [[2.24, 0], [2.18, 0], [2.06, .5], [2.12, .5]]); F(alt, [[.7, .4], [-.2, .42], [-1.0, .3], [-1.7, .2], [-1.7, 0], [.7, 0]]); F(alt, [[-.95, .62], [-1.95, .56], [-1.95, .78], [-1.3, .95]]); F(hi, [[-.95, .62], [-1.95, .56], [-1.95, .53], [-.95, .59]]); } else { F(hi, [[2.95, -.16], [2.3, -.16], [2.2, 0], [2.3, .16], [2.95, .16]]); F(alt, [[-1.96, -.6], [-2.7, -.6], [-2.7, .6], [-1.96, .6]]); sym(alt, [[2.62, .95], [2.0, .95], [2.0, .8], [2.55, .8]]); } }
+    if (style === 'chevron') { if (!isTop) { F(alt, [[.7, .41], [-.3, .42], [-.62, .7], [-.95, 1.1], [-2.7, 1.1], [-2.7, 0], [.7, 0]]); F(base, [[-.98, .9], [-1.12, 1.1], [-1.24, 1.1], [-.8, .42], [-.68, .42]]); F(hi, [[2.0, .3], [.8, .345], [.8, .3], [2.0, .27]]); } else { sym(alt, [[-.5, 0], [-.95, 0], [-1.5, .6], [-1.1, .6]]); F(alt, [[-1.9, -.6], [-2.7, -.6], [-2.7, .6], [-1.9, .6]]); sym(alt, [[2.95, .95], [2, .95], [2, .72], [2.66, .72]]); } }
+    if (style === 'line') { if (!isTop) { F(hi, [[2.1, .325], [.75, .4], [-.5, .345], [-1.6, .2], [-1.6, .175], [-.5, .318], [.75, .372], [2.1, .3]]); F(alt, [[.75, .372], [-.5, .318], [-1.6, .175], [-1.6, 0], [.75, 0]]); F(alt, [[-1.12, .5], [-1.95, .45], [-1.95, .8], [-1.5, .95]]); } else { sym(hi, [[2.7, .93], [2, .93], [2, .87], [2.66, .87]]); F(alt, [[-1.98, -.6], [-2.7, -.6], [-2.7, .6], [-1.98, .6]]); } }
+    if (style === 'split') { if (isTop) { F(alt, [[-2.7, -1.1], [3, -1.1], [3, 0], [-2.7, 0]]); F(hi, [[3, -.012], [3, .012], [-2.7, .012], [-2.7, -.012]]); } else if (g.__left) F(alt, all); }
+  }
+  g.__left = false; side(0, false); g.__left = true; side(1, true); top();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.userData = { r: Hs / H }; return t;
+}
+const lin = `
+float cH(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+// height of standing water beads; a few run back along the body
+float beads(vec2 p,float t){float h=0.;for(int i=0;i<3;i++){float s=i==0?34.:i==1?61.:19.;vec2 g=p*s+float(i)*7.3;if(i==2)g.x+=t*.9*(.4+cH(vec2(floor(g.y),3.)));vec2 c=floor(g),f=fract(g)-.5;float r=cH(c),r2=cH(c+5.5);vec2 o=(vec2(r,r2)-.5)*.55;vec2 e=f-o;if(i==2)e.x*=.45;float R=.13+.2*r2;float d=length(e)/R;h+=step(.42,cH(c+9.1))*sqrt(max(0.,1.-d*d))*R/s;}return h;}`;
+// shared shader work: projected livery, baked occlusion, water beads, carbon weave
+function dress(mat, U, kind) {
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float ao;varying float vAO;varying vec3 vO;varying vec3 vON;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAO=ao;vO=position;vON=normal;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vAO;varying vec3 vO;varying vec3 vON;uniform sampler2D uLiv;uniform float uRow,uBead,uT,uLit;${lin}`)
+      .replace('#include <map_fragment>', kind === 'paint' ? `{vec3 n=normalize(vON);float u=(vO.x+2.6)/5.5;float sd=smoothstep(.5,.66,abs(n.z));
+        vec2 us=vec2(u,1.-uRow*(1.-clamp(vO.y/1.1,0.,1.))-(vO.z<0.?uRow:0.));float rw=step(vO.x,-1.9)*step(.7,vO.y);float zz=rw>.5&&n.y<0.?-vO.z:vO.z;vec2 ut=vec2(u,(1.-2.*uRow)*(.5-zz/2.));
+        vec3 a=texture2D(uLiv,us).rgb,b=texture2D(uLiv,ut).rgb;vec3 c=mix(b,a,sd);c=mix(c,vec3(.012),smoothstep(-.35,-.6,n.y)*(1.-rw));diffuseColor.rgb*=c;}` : kind === 'carbon' ? `{vec3 n=abs(normalize(vON));vec2 p=n.y>.6?vO.xz:n.z>.6?vO.xy:vO.zy;vec2 g=p*170.;float fw=length(fwidth(g));vec2 c=floor(g);float tw=mod(c.x+c.y,4.)<2.?0.:1.;vec2 f=fract(g);float th=tw>.5?sin(f.x*3.14):sin(f.y*3.14);float w=mix(.32+.68*tw*th+.25*(1.-tw)*th,.62,smoothstep(.5,1.4,fw));diffuseColor.rgb*=.45+w*1.1;}` : '#include <map_fragment>')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nvec3 wetN=normal;{vec3 n=abs(normalize(vON));vec2 p=n.y>.55?vO.xz:n.z>.55?vO.xy:vO.zy;float fd=smoothstep(.0055,.0016,length(fwidth(p)))*uBead;if(fd>.01){float h=beads(p,uT)*fd*.7;vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);vec3 r1=cross(dy,normal),r2=cross(normal,dx);float dt=dot(dx,r1);vec3 gr=sign(dt)*(dFdx(h)*r1+dFdy(h)*r2);wetN=normalize(abs(dt)*normal-gr);normal=normalize(mix(normal,wetN,.35));}}`)
+      .replace('#include <clearcoat_normal_fragment_begin>', '#include <clearcoat_normal_fragment_begin>\n').replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\n#ifdef USE_CLEARCOAT\nclearcoatNormal=wetN;\n#endif')
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n{float o=vAO*vAO*(1.4-.4*vAO);reflectedLight.indirectDiffuse*=o;reflectedLight.indirectSpecular*=mix(.12,1.,smoothstep(.1,.75,vAO))*uLit;reflectedLight.directDiffuse*=mix(.35,1.,vAO);reflectedLight.directSpecular*=mix(.2,1.,vAO);
+        #ifdef USE_CLEARCOAT
+        clearcoatSpecularIndirect*=mix(.08,1.,smoothstep(.15,.8,vAO))*uLit;
+        #endif
+        }`);
+  };
+  mat.customProgramCacheKey = () => 'car-' + kind; return mat;
+}
+
+// ---------- tyres and wheels
+function tyreTexture(kind) {
+  const [col, word] = { dry: ['#e3202c', 'SOFT'], light: ['#2fb457', 'INTER'], change: ['#2fb457', 'INTER'], heavy: ['#2f7fe0', 'WET'] }[kind], W = 2048, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.fillStyle = '#17181a'; g.fillRect(0, 0, W, H);
+  // v runs across the tyre: outer sidewall, tread, inner sidewall
+  for (const [y0, flip] of [[H * .115, 1], [H * .885, -1]]) for (const u of [.25, .75]) { g.save(); g.translate(u * W, H - y0 - 0); g.scale(-1, flip); g.font = `900 46px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = col; g.fillText('NORDLYS', 0, 2, 330); g.fillRect(-440, -6, 220, 11); g.fillRect(220, -6, 220, 11); g.font = `700 24px ${FONT}`; g.fillStyle = '#d9dbdd'; g.fillText(word, 510, 2); g.restore(); }
+  const a = H * .335, b = H * .665; g.fillStyle = '#121315'; g.fillRect(0, a, W, b - a); for (let i = 0; i < 9000; i++) { g.fillStyle = Math.random() < .5 ? '#0b0c0d' : '#232528'; g.fillRect(Math.random() * W, a + Math.random() * (b - a), 3, 1.5); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = THREE.RepeatWrapping;
+  const bc = document.createElement('canvas'); bc.width = 2048; bc.height = 256; const x = bc.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 2048, 256); const y0 = 256 * .335, y1 = 256 * .665, h = y1 - y0;
+  if (kind !== 'dry') { x.strokeStyle = '#000'; const n = kind === 'heavy' ? 26 : 34; x.lineWidth = kind === 'heavy' ? 9 : 5; for (let i = 0; i <= n; i++) { const p = i * 2048 / n; x.beginPath(); x.moveTo(p, y0); x.quadraticCurveTo(p + 44, y0 + h * .28, p + 12, y0 + h * .46); x.moveTo(p + 30, y1); x.quadraticCurveTo(p + 74, y1 - h * .28, p + 42, y1 - h * .46); x.stroke(); } if (kind === 'heavy') { x.lineWidth = 5; for (const z of [.3, .5, .7]) { x.beginPath(); x.moveTo(0, y0 + h * z); x.lineTo(2048, y0 + h * z); x.stroke(); } } }
+  const bt = new THREE.CanvasTexture(bc); bt.wrapS = THREE.RepeatWrapping; bt.anisotropy = 8; return { t, bt };
+}
+const tyreCache = {}; const tyre = k => tyreCache[k] ??= tyreTexture(k);
+function rimTexture(team) {
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.translate(S / 2, S / 2); const ring = (r0, r1, col) => { g.beginPath(); g.arc(0, 0, r1 * S / 2, 0, 7); g.arc(0, 0, r0 * S / 2, 0, 7, true); g.fillStyle = col; g.fill(); };
+  ring(0, 1, '#0d0e10'); ring(.93, 1, '#3a3d42'); ring(.86, .885, team.hi === '#0d0e10' ? team.base : team.hi);
+  for (let i = 0; i < 10; i++) { g.save(); g.rotate(i / 10 * Math.PI * 2); const q = g.createLinearGradient(0, -20, 0, 20); q.addColorStop(0, '#2a2d31'); q.addColorStop(.5, '#4a4e54'); q.addColorStop(1, '#1a1c1f'); g.fillStyle = q; g.beginPath(); g.moveTo(40, -16); g.lineTo(212, -10); g.lineTo(212, 10); g.lineTo(40, 16); g.fill(); g.fillStyle = '#050506'; g.beginPath(); g.moveTo(90, 24); g.lineTo(200, 26); g.lineTo(196, 48); g.lineTo(86, 38); g.fill(); g.restore(); }
+  ring(0, .2, '#1b1d20'); ring(0, .12, '#8c1f1f'); ring(0, .06, '#0a0a0b'); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+let shared;
+function parts() {
+  if (shared) return shared; const P = buildParts(); for (const k in AO) { const b = atob(AO[k]), a = new Float32Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i) / 255; const g = P[k].index ? P[k].toNonIndexed() : P[k]; g.setAttribute('ao', new THREE.BufferAttribute(a, 1)); P[k] = g; }
+  // everything matt and dark goes into one draw call, tinted per vertex
+  const tint = { void: .0006, pad: .003, halo: .0035, steer: .0045 }, ks = Object.keys(tint); P.dark = merge(ks.map(k => P[k])); P.dark.setAttribute('ao', new THREE.BufferAttribute(Float32Array.from(ks.flatMap(k => [...P[k].attributes.ao.array])), 1)); P.dark.setAttribute('color', new THREE.BufferAttribute(Float32Array.from(ks.flatMap(k => Array(P[k].attributes.position.count * 3).fill(tint[k]))), 3));
+  P.led = merge([1, -1].map(q => new THREE.BoxGeometry(.012, .06, .008).translate(2.62, .13, .955 * q))); P.tail = merge([new THREE.BoxGeometry(.012, .11, .1).translate(-2.527, .33, 0), ...[1, -1].map(q => new THREE.BoxGeometry(.01, .2, .014).translate(-2.505, .82, .505 * q))]);
+  P.wheel = [.3, .39].map(w => { const R = SPEC.R, h = w / 2, r = .232, pts = [[r, -h * .8], [r + .012, -h * .93], [R - .045, -h], [R - .012, -h * .93], [R, -h * .74], [R + .002, 0], [R, h * .74], [R - .012, h * .93], [R - .045, h], [r + .012, h * .93], [r, h * .8]], len = pts.map((p, i) => i ? Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0); const g = new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), 56);
+    // v: 0-.33 outer wall, .33-.67 tread, .67-1 inner wall
+    const vm = [0, .03, .2, .3, .335, .5, .665, .7, .8, .97, 1], uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, vm[Math.round(uv.getY(i) * 10)]); g.rotateX(Math.PI / 2);
+    const d = [1, -1].map(q => { const c = new THREE.CircleGeometry(.236, 48); if (q < 0) c.rotateY(Math.PI); c.translate(0, 0, q * h * .72); return c; }), lip = new THREE.CylinderGeometry(.24, .24, w * .8, 40, 1, true).rotateX(Math.PI / 2); return { g, d: mergeGeometries(d), lip }; });
+  return shared = P;
+}
+
+export function makeCarModel(team, size = 1536) {
+  const P = parts(), g = new THREE.Group(), body = new THREE.Group(), liv = livery(team, size); g.add(body);
+  const U = { uLiv: { value: liv }, uRow: { value: liv.userData.r }, uBead: { value: 1 }, uT: { value: 0 }, uLit: { value: 1 } };
+  const paint = dress(new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: team.rough, metalness: .12, clearcoat: team.coat, clearcoatRoughness: .05, side: THREE.DoubleSide }), U, 'paint');
+  const carbon = dress(new THREE.MeshPhysicalMaterial({ color: 0x0e0f11, roughness: .42, metalness: .25, clearcoat: .55, clearcoatRoughness: .12, side: THREE.DoubleSide }), U, 'carbon');
+  const plain = (col, r, m = 0, o = {}) => dress(new THREE.MeshPhysicalMaterial({ color: col, roughness: r, metalness: m, side: THREE.DoubleSide, ...o }), U, 'plain');
+  const hc = document.createElement('canvas'); hc.width = 512; hc.height = 256; const h = hc.getContext('2d'); h.fillStyle = team.helmet[0]; h.fillRect(0, 0, 512, 256); h.fillStyle = team.helmet[1]; h.fillRect(0, 34, 512, 20); h.fillRect(0, 150, 512, 34); h.fillRect(0, 0, 512, 12); h.font = `900 52px ${FONT}`; h.textAlign = 'center'; for (const x of [128, 384]) h.fillText(team.num, x, 118); const ht = new THREE.CanvasTexture(hc); ht.colorSpace = THREE.SRGBColorSpace;
+  const mats = { paint, carbon, dark: plain(0xffffff, .62, .1, { vertexColors: true }), helmet: new THREE.MeshPhysicalMaterial({ map: ht, roughness: .25, clearcoat: 1, clearcoatRoughness: .04 }), visor: new THREE.MeshPhysicalMaterial({ color: 0x06070a, roughness: .04, metalness: .9 }) };
+  for (const k in mats) { const m = new THREE.Mesh(P[k], mats[k]); m.castShadow = true; m.receiveShadow = true; m.name = k; body.add(m); }
+  const sc = document.createElement('canvas'); sc.width = 128; sc.height = 64; const st = new THREE.CanvasTexture(sc); st.colorSpace = THREE.SRGBColorSpace; const screen = new THREE.Mesh(new THREE.PlaneGeometry(.115, .058), new THREE.MeshBasicMaterial({ map: st, color: 0xcccccc })); screen.position.set(.481, .735, 0); screen.rotation.set(0, -Math.PI / 2, 0); screen.rotateX(-.35); body.add(screen);
+  const led = new THREE.MeshBasicMaterial({ color: new THREE.Color(4.5, 4.9, 5.4) }); body.add(new THREE.Mesh(P.led, led));
+  const tailM = new THREE.MeshBasicMaterial({ color: 0xff0000 }), tail = new THREE.Mesh(P.tail, tailM); body.add(tail);
+  const rubber = new THREE.MeshStandardMaterial({ roughness: .5, side: THREE.DoubleSide }), rimM = new THREE.MeshStandardMaterial({ map: rimTexture(team), roughness: .35, metalness: .65 }), lipM = new THREE.MeshStandardMaterial({ color: 0x17181b, roughness: .35, metalness: .8, side: THREE.DoubleSide });
+  const wheels = [0, 1, 2, 3].map(i => { const f = i < 2, q = P.wheel[f ? 0 : 1], hub = new THREE.Group(), s = new THREE.Group(); hub.position.set(f ? SPEC.a : -SPEC.b, SPEC.R, (i % 2 ? 1 : -1) * SPEC.tw); hub.add(s); for (const m of [new THREE.Mesh(q.g, rubber), new THREE.Mesh(q.d, rimM), new THREE.Mesh(q.lip, lipM)]) { m.castShadow = m.receiveShadow = true; s.add(m); } g.add(hub); return { h: hub, s }; });
+  const env = [...Object.values(mats), rubber, rimM, lipM]; g.userData = { body, wheels, tailM, rubber, U, env, fine: [screen, ...body.children.filter(m => m.name === 'visor'), ...wheels.map(w => w.s.children[2])], screen: { c: sc, t: st, last: '' } }; return g;
+}
+export function setEnv(g, tex) { g.userData.env.forEach(m => { m.envMap = tex; m.needsUpdate = true; }); }
+export function fitTyres(g, kind) { const { t, bt } = tyre(kind), r = g.userData.rubber; r.map = t; r.bumpMap = bt; r.bumpScale = kind === 'dry' ? 0 : kind === 'heavy' ? 5 : 3; r.roughness = kind === 'dry' ? .62 : .46; r.needsUpdate = true; }
+const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), Zv = new THREE.Vector3(0, 0, 1);
+export function poseCar(g, p, time, wet = 1, lamp = 1, phase = 0) {
+  const u = g.userData; g.position.set(p.x, 0, -p.y); g.rotation.y = p.h; u.body.rotation.set(p.roll, 0, p.pitch); u.body.position.y = p.heave;
+  u.wheels.forEach((w, i) => { if (i < 2) w.h.rotation.y = p.steer; w.s.rotation.z = -p.spin[i]; });
+  const on = wet > .2 && (time * 4) % 1 < .55; u.tailM.color.setRGB(on ? 14 : .5, on ? .35 : .01, on ? .25 : .01);
+  u.U.uBead.value = Math.min(1, wet * 1.4); u.U.uT.value = time % 600; u.U.uLit.value = .55 + .6 * lamp;
+  // lamps sweep over the bodywork as the car passes under them
+  qa.setFromAxisAngle(Y, p.h).multiply(qb.setFromAxisAngle(Zv, phase)); for (const m of u.env) m.envMapRotation.setFromQuaternion(qa); return on;
+}
+export function wheelScreen(g, gear, speed, rpm) { const s = g.userData.screen, key = gear + '|' + Math.round(speed / 3) + '|' + Math.round(rpm * 10); if (key === s.last) return; s.last = key; const x = s.c.getContext('2d'); x.fillStyle = '#030405'; x.fillRect(0, 0, 128, 64); for (let i = 0; i < 10; i++) { x.fillStyle = i < rpm * 10 ? i < 5 ? '#3f6' : i < 8 ? '#f43' : '#48f' : '#15181b'; x.fillRect(5 + i * 12, 4, 9, 7); } x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = `900 44px ${FONT}`; x.fillText(gear, 64, 57); x.font = `700 17px ${FONT}`; x.fillText(Math.round(speed), 24, 42); s.t.needsUpdate = true; }
