@@ -3,3 +3,4 @@ dist/
 *.mp4
 vong-cuoi.html
 .DS_Store
+.vercel
