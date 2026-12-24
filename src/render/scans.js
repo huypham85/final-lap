@@ -1,0 +1,55 @@
+// Scanned surfaces and trees, CC0 from Poly Haven (sources: src/tex/SOURCES.md).
+import * as THREE from 'three';
+import roadUrl from '../tex/road.webp'; import grassUrl from '../tex/grass.webp'; import concUrl from '../tex/concrete.webp'; import treeUrl from '../tex/trees.webp'; import treeNUrl from '../tex/trees-n.webp';
+
+const all = [], load = (url, o = {}) => { let done; all.push(new Promise(f => { done = f; })); const t = new THREE.TextureLoader().load(url, done, undefined, done); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return Object.assign(t, o); };
+export const SCAN = { road: load(roadUrl), grass: load(grassUrl), concrete: load(concUrl) }; // road: tone, normal x, normal y
+export const scansReady = Promise.all(all);
+
+// Trees: each is a card that turns to the camera and shows the photograph taken from that side.
+// Rows of the atlas: a flame tree and a fig. size is the width of the square card in metres.
+const VIEWS = 8;
+export function makeTrees(list, lamps, fog) {
+  const col = load(treeUrl, { wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping }), nor = load(treeNUrl, { wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping });
+  const g = new THREE.InstancedBufferGeometry(), n = list.length, A = new Float32Array(n * 4), B = new Float32Array(n * 4), C = new Float32Array(n * 3);
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = n;
+  list.forEach((t, i) => { let b = null, bd = 1e9; for (const l of lamps) { const d = (l.x - t.x) ** 2 + (l.z + t.y) ** 2; if (d < bd) { bd = d; b = l; } } A.set([t.x, -t.y, t.size, t.yaw], i * 4); B.set([b.x, b.z, t.kind, t.yaw * 3.7], i * 4); C.set(t.tint, i * 3); });
+  g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(B, 4)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(C, 3));
+  const u = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), map: { value: col }, nm: { value: nor }, t: { value: 0 }, wet: { value: 1 } };
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, fog: true, side: THREE.DoubleSide, alphaToCoverage: true,
+    vertexShader: `attribute vec4 iA,iB;attribute vec3 iC;uniform float t;varying vec2 q;varying vec3 wp,R,D,tint,lp;varying float v0,f,kind;
+    #include <fog_pars_vertex>
+    void main(){vec3 b=vec3(iA.x,-.12,iA.y);vec2 d=normalize(cameraPosition.xz-b.xz);R=vec3(d.y,0.,-d.x);D=vec3(d.x,0.,d.y);
+      float a=mod(atan(d.x,d.y)-iA.w,6.28318)/6.28318*${VIEWS}.;v0=floor(a);f=a-v0;q=vec2(position.x*.5+.5,position.y);kind=iB.z;tint=iC;lp=vec3(iB.x,13.,iB.y);
+      float sway=(sin(t*.9+iB.w)*.6+sin(t*2.3+iB.w*2.)*.4)*.012*q.y*q.y*iA.z;
+      wp=b+R*(position.x*iA.z*.5+sway)+vec3(0.,position.y*iA.z,0.);vec4 mvPosition=viewMatrix*vec4(wp,1.);gl_Position=projectionMatrix*mvPosition;
+      #include <fog_vertex>
+    }`,
+    fragmentShader: `uniform sampler2D map,nm;uniform float wet;varying vec2 q;varying vec3 wp,R,D,tint,lp;varying float v0,f,kind;
+    #include <fog_pars_fragment>
+    vec2 cell(float v){vec2 p=clamp(q,.004,.996);return vec2((mod(v+.5,${VIEWS}.)-.5+p.x)/${VIEWS}.,(p.y+1.-kind)*.5);}
+    void main(){vec2 a=cell(v0),b=cell(v0+1.),dx=dFdx(q)*vec2(${1 / VIEWS},.5),dy=dFdy(q)*vec2(${1 / VIEWS},.5);float k=smoothstep(.35,.65,f);
+      vec4 c0=textureGrad(map,a,dx,dy),c1=textureGrad(map,b,dx,dy);float al=mix(c0.a,c1.a,k),px=max(length(dFdx(q)),length(dFdy(q)))*512.;al*=1.+.22*max(0.,log2(max(px,1.)));if(al<.3)discard;
+      vec3 c=mix(c0.rgb*c0.a,c1.rgb*c1.a,k)/max(mix(c0.a,c1.a,k),.01);c=pow(c,vec3(2.2))*tint;
+      vec3 n=mix(textureGrad(nm,a,dx,dy).xyz,textureGrad(nm,b,dx,dy).xyz,k)*2.-1.;n=normalize(R*n.x+vec3(0.,n.y,0.)+D*n.z);
+      vec3 L=lp-wp;float d2=dot(L,L);L/=sqrt(d2);float at=1./(1.+d2/70.),nl=dot(n,L);vec3 V=normalize(cameraPosition-wp);
+      float leaf=smoothstep(.0,.03,c.g-c.r*.85);float lit=max(0.,(nl+.3)/1.3)+leaf*.55*pow(max(0.,dot(-V,L)),3.);
+      float sp=pow(max(0.,dot(n,normalize(L+V))),22.)*wet*.05;
+      vec3 amb=mix(vec3(.10,.085,.065),vec3(.10,.12,.15),n.y*.5+.5);
+      vec3 o=c*(amb+vec3(3.4,3.6,3.9)*at*lit)+vec3(3.4,3.6,3.9)*at*sp;
+      gl_FragColor=vec4(o,clamp((al-.42)/max(fwidth(al),.001)+.5,0.,1.));if(gl_FragColor.a<.05)discard;
+      #include <fog_fragment>
+    }` })); m.frustumCulled = false; m.userData.u = u; return m;
+}
+
+// adds dirt, lamp falloff and joints to the flat barrier boards; uv.x repeats every 64 m
+export function weatherBoard(mat, wetU) {
+  mat.onBeforeCompile = sh => { sh.uniforms.cn = { value: SCAN.concrete }; sh.uniforms.bw = wetU;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D cn;uniform float bw;').replace('#include <map_fragment>', `#include <map_fragment>
+      vec2 bm=vec2(vMapUv.x*64.,vMapUv.y*.94);float g1=texture2D(cn,bm*.31).r,g2=texture2D(cn,bm*vec2(.09,.5)+.37).r,run=texture2D(cn,vec2(bm.x*.9,bm.y*.06)).r;
+      float low=smoothstep(.55,0.,bm.y);diffuseColor.rgb*=.78+.44*(g1-.5)+.3*(g2-.5)+.22;diffuseColor.rgb*=1.-smoothstep(.55,.8,run)*.35*bw;
+      vec3 mud=vec3(.055,.05,.044)*(.7+g1*.6);diffuseColor.rgb=mix(diffuseColor.rgb,mud,clamp(low*low*(.35+1.1*(g2-.2)),0.,.75));
+      float jx=abs(fract(bm.x/4.)-.5)*4.;float jw=max(.012,fwidth(bm.x)*.7);diffuseColor.rgb*=1.-.75*smoothstep(2.-jw*2.2,2.-jw,jx)*min(1.,.02/jw);
+      diffuseColor.rgb*=.62+.5*smoothstep(0.,1.,bm.y);`); };
+  return mat;
+}
