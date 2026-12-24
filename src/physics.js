@@ -1,7 +1,7 @@
 // Four-wheel vehicle model, 240 Hz. Each tyre has its own load, spin and
 // combined longitudinal/lateral slip, so lock-ups, wheelspin, understeer and
 // slides come out of the tyre forces and are never scripted.
-import { HALF_WIDTH, KERB } from './track.js'; import { gripOf, wearGrip, heatGrip, wearRate, AQUA } from './tyres.js';
+import { HALF_WIDTH, KERB } from './track.js'; import { gripOf, wearGrip, heatGrip, wearRate, wearHeat, AQUA } from './tyres.js';
 export const DT = 1 / 240, G = 9.81;
 export const SPEC = { m: 800, Iz: 1150, a: 1.92, b: 1.68, tw: .8, h: .29, R: .34, ClA: 4.0, CdA: 1.3, aeroFront: .425, L: 3.6, len: 2.7, wid: .98, brakeT: 9600, bias: .56, maxLock: .42 };
 const S = SPEC, C = 1.45, B = Math.tan(Math.PI / (2 * C)), KP = .1, AP = [.125, .112], RHO = 1.2;
@@ -15,7 +15,7 @@ const torque = rpm => { const x = (rpm - 9300) / 9300; return 590 * Math.max(0, 
 const RUB = [3000, 9000]; // watts of rubbing on a front and a rear tyre over a clean lap, on average
 export function makeCar() {
   return { speed: 0, u: 0, v: 0, x: 0, y: 0, h: 0, vx: 0, vy: 0, r: 0, w: [0, 0, 0, 0], ax: 0, ay: 0, steer: 0, gear: 1, rpm: 4000, shiftT: 0, sinceShift: 9, revT: 0, slip: [0, 0, 0, 0], kap: [0, 0, 0, 0], load: [0, 0, 0, 0], surf: [0, 0, 0, 0], waterAt: [0, 0, 0, 0],
-    i: -1, s: 0, d: 0, tow: 0, tcOn: 0, absOn: 0, hit: 0, throttle: 0, brake: 0, grip: 1, tyre: null, tf: [1, 1, 1, 1], tg: 1, limit: 0, spinA: [0, 0, 0, 0],
+    i: -1, s: 0, d: 0, tow: 0, tcOn: 0, absOn: 0, hit: 0, throttle: 0, brake: 0, grip: 1, tyre: null, tf: [1, 1, 1, 1], tg: 1, limit: 0, wide: false, spinA: [0, 0, 0, 0],
     valve: 1, batt: 1, boosting: 0, ctl: { boost: false, steer: 0, throttle: 0, brake: 0, up: false, down: false }, assist: { tc: 1, abs: 1, steer: 1, auto: true, brk: 1 } };
 }
 export function placeCar(c, T, s, d, v = 0) {
@@ -92,14 +92,14 @@ export function stepCar(c, T, dt = DT) {
   const Tw = c.gear > 0 ? Te * RATIO[c.gear - 1] / 2 : -Te * RATIO[0] / 2;
   const lock = clamp(45 * (c.w[2] - c.w[3]), -700, 700);
 
-  let FX = 0, FY = 0, MZ = 0, absNow = 0;
+  let FX = 0, FY = 0, MZ = 0, absNow = 0, inside = 0;
   const cd = Math.cos(c.steer), sd = Math.sin(c.steer);
   for (let k = 0; k < 4; k++) {
     const f = k < 2, lx = f ? S.a : -S.b, ly = k % 2 ? -S.tw : S.tw;
     const wx = u - c.r * ly, wy = v + c.r * lx;
     const px = f ? wx * cd + wy * sd : wx, py = f ? -wx * sd + wy * cd : wy;
     const wd = c.d + (lx * cs - ly * sn) * tnx + (lx * sn + ly * cs) * tny, ad = Math.abs(wd);
-    let mu, roll = 0; const wat = T.water(c.s + lx, wd) * T.wet; c.waterAt[k] = wat;
+    let mu, roll = 0; const wat = T.water(c.s + lx, wd) * T.wet; c.waterAt[k] = wat; if (ad < HALF_WIDTH + .15 || (wd > 0 && T.zone[c.i])) inside++; // touching the white line is still on the track
     if (ad < HALF_WIDTH) { c.surf[k] = 0; mu = 1.36 * (1 - .42 * (Yt ? AQUA[Yt.k] : 1) * Math.max(0, wat - .22) * clamp((sp - 28) / 38, 0, 1)); if (Math.abs(wd - T.line[c.i]) < 1.8) mu *= 1.025 + .28 * T.wet * (1 - T.wet); }
     else if (wd > 0 && T.zone[c.i] && (T.zone[c.i] === 1 || wd > 10)) { c.surf[k] = 0; mu = 1.3; } // pit lane
     else if (ad < HALF_WIDTH + KERB && T.kerb[c.i] > .5) { c.surf[k] = 1; mu = 1.12; }
@@ -119,7 +119,7 @@ export function stepCar(c, T, dt = DT) {
     c.kap[k] = (w * S.R - px) / V0; c.slip[k] = rho;
     if (Yt) { // rubbing power, against what a clean lap averages on that axle
       const pw = (Math.abs(Fx * (w * S.R - px)) + Math.abs(Fy * py)) / (f ? RUB[0] : RUB[1]), P = Math.min(pw, 9);
-      Yt.wear[k] += dt * P * wearRate(Yt.k, T.wet) / (Yt.life * 88); Yt.heat[k] += dt / 26 * (.52 * sp / 52 + .6 * P - Yt.heat[k]);
+      Yt.wear[k] += dt * P * wearRate(Yt.k, T.wet) * wearHeat(Yt.heat[k]) / (Yt.life * 88); Yt.heat[k] += dt / 26 * (.52 * sp / 52 + .6 * P - Yt.heat[k]);
     }
     // brake power aid: more stopping force for the same slip, so locking and turn-in feel unchanged
     if (Fx < 0 && px > 1) Fx *= 1 + ((A.brk || 1) - 1) * Math.min(1, brk * 4);
@@ -127,7 +127,7 @@ export function stepCar(c, T, dt = DT) {
     const bx = f ? Fx * cd - Fy * sd : Fx, by = f ? Fx * sd + Fy * cd : Fy;
     FX += bx; FY += by; MZ += lx * by - ly * bx;
   }
-  c.absOn += (absNow - c.absOn) * Math.min(1, dt * 20);
+  c.wide = !inside; c.absOn += (absNow - c.absOn) * Math.min(1, dt * 20);
   if (sp > .01) { FX -= drag * u / sp; FY -= drag * v / sp; }
   FX -= 90 * clamp(u, -1, 1);
   const ax = FX / S.m, ay = FY / S.m, fl = Math.min(1, dt / .05);

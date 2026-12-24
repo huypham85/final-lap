@@ -115,6 +115,7 @@ async function boot() {
         if (e.k === 'box') { audio.gun(.18); audio.gun(.3); audio.gun(me.svc.dur - .55); audio.gun(me.svc.dur - .42); input.rumble(.4, .8); }
         if (e.k === 'go4') { ui.msg(`${e.t.toFixed(1)} s, ${COMP[me.tyre.k].name} tyres on`, 'good', 3000); audio.blip(940, .25, .1, 'square'); }
         if (e.k === 'pitout' && !e.stop && !me.done) ui.msg('No stop made', 'warn', 2200);
+        if (e.k === 'limit') { ui.msg(e.n < 3 ? `Track limits: warning ${e.n} of 3` : 'Track limits: last warning, next is +5 s', 'warn', 3200); audio.blip(330, .12, .08, 'square'); }
         if (e.k === 'pen') ui.msg(`${e.why}: +${e.t} s`, 'warn', 4000);
       }
       if (e.k === 'finish' && e.c === me) { doneT = clock; const w = race.order().indexOf(me); ui.msg(w ? 'You finished ' + ui.ord(w + 1) : 'You won', w ? '' : 'good', 3400); input.rumble(.5, .5); }

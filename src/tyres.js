@@ -18,6 +18,8 @@ export function gripOf(k, wet) {
 export const AQUA = { S: 1.4, M: 1.4, H: 1.4, I: 1.15, W: 1 };                       // how much standing water matters
 export const wearGrip = w => Math.max(.68, 1 - .045 * w - .36 * Math.max(0, w - .8) ** 1.5);
 export const heatGrip = t => clamp(1 - .11 * Math.max(0, .7 - t) - .1 * Math.max(0, t - 1.5), .85, 1); // 1 = working temperature
+// past that point the rubber blisters: sliding on a hot tyre wears it up to 2.4 times as fast
+export const wearHeat = t => 1 + .8 * clamp(t - 1.5, 0, 1.75);
 export const lifeOf = (k, laps, mode) => !mode ? Infinity : mode === 2 ? COMP[k].life[2] : Math.max(COMP[k].life[0], COMP[k].life[1] * laps);
 // the wrong tyre for the road also wears out faster
 export const wearRate = (k, wet) => COMP[k].slick ? 1 : 1 + (k === 'W' ? 2.4 : 1.8) * (1 - ease(0, k === 'W' ? .6 : .3, wet));

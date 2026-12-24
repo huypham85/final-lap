@@ -14,6 +14,8 @@ Hanoi built this circuit for a 2020 Formula 1 race that was cancelled. I'm an F1
 - Dry, light rain, heavy rain and changeable weather. Water on the road changes grip, braking distances and how much you can see
 - 1 to 10 opponents, four difficulty levels, races from 1 to 20 laps, and free practice
 - Soft, medium, hard, intermediate and wet tyres that heat up and wear out. A dry race of 5 laps or more needs two different compounds
+- Sliding wears the tyres, and an overheated tyre wears faster. Its gauge gets a red outline
+- Track limits: three warnings for putting all four wheels over the white line, then 5 seconds each time
 - Pit stops: drive into the lane at 80 km/h, stop at your team's garage and a 16-person crew changes all four wheels
 - Tyre slip, downforce, slipstream and a battery boost, simulated 240 times a second
 - Optional steering assist, traction control, anti-lock brakes, automatic gearbox and racing line, plus adjustable brake power and response
@@ -69,7 +71,7 @@ Connect the controller by Bluetooth or cable, then press any button on it so the
 
 The cars, buildings and liveries are generated in code. The road, grass, concrete and trees come from scans, listed in [`src/tex/SOURCES.md`](src/tex/SOURCES.md). The pit crew and the crowd start from MakeHuman figures, listed in [`src/people/SOURCES.md`](src/people/SOURCES.md). All of it is packed into the built file.
 
-`npm test` runs the simulation without graphics. It checks that the AI laps cleanly in every weather, that a slow-reacting player can finish a lap, that cars can stop for tyres and rejoin, and that no building stands on the road.
+`npm test` runs the simulation without graphics. It checks that the AI laps cleanly in every weather, that a slow-reacting player can finish a lap, that cars can stop for tyres and rejoin, that track limits are fair, and that no building stands on the road.
 
 ## How close is it to the real circuit?
 
