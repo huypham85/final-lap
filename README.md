@@ -12,6 +12,7 @@ Hanoi built this circuit for a 2020 Formula 1 race that was cancelled. I'm an F1
 
 - The 5.607 km, 23-turn layout, run anticlockwise, with My Dinh National Stadium, the pit building and the surrounding tower blocks
 - Dry, light rain, heavy rain and changeable weather. Water on the road changes grip, braking distances and how much you can see
+- Two players on one screen: one on the keyboard, one on a gamepad, driving for the same team or for two different ones
 - 1 to 10 opponents, four difficulty levels, races from 1 to 20 laps, and free practice
 - Soft, medium, hard, intermediate and wet tyres that heat up and wear out. A dry race of 5 laps or more needs two different compounds
 - Sliding wears the tyres, and an overheated tyre wears faster. Its gauge gets a red outline
@@ -24,7 +25,9 @@ Hanoi built this circuit for a 2020 Formula 1 race that was cancelled. I'm an F1
 | | |
 |---|---|
 | ![A Ferrari passing My Dinh National Stadium in the rain](docs/my-dinh.jpg) | ![Onboard view at over 300 km/h](docs/onboard.jpg) |
-| ![A pit crew changing the wheels of a Ferrari](docs/pit-stop.jpg) | ![Two cars leaving the last corner towards the main grandstand](docs/grandstand.jpg) |
+| ![A pit crew changing the wheels of a Ferrari](docs/pit-stop.jpg) | ![Fans cheering in the main grandstand as a car goes past](docs/grandstand.jpg) |
+
+![Split screen: a Ferrari in the top half, an Alpine in the bottom half](docs/two-players.jpg)
 
 ## Run it yourself
 
@@ -37,7 +40,7 @@ npm install
 npm run build
 ```
 
-Then open `dist/index.html`. The whole game is that one file, about 5 MB, and it works offline.
+Then open `dist/index.html`. The whole game is that one file, about 6 MB, and it works offline.
 
 ## Controls
 
@@ -56,6 +59,8 @@ Then open `dist/index.html`. The whole game is that one file, about 5 MB, and it
 | Pause | Menu | Esc |
 
 Connect the controller by Bluetooth or cable, then press any button on it so the browser can see it.
+
+For two players, set Players to 2 in the menu. Player 1 has the keyboard and player 2 the gamepad, or the other way round. Settings has the choice between a stacked and a side-by-side split. Teammates share a garage, so if both pit at once the second car waits behind the first.
 
 ## Code
 

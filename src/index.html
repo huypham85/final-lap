@@ -5,7 +5,7 @@
 <body data-screen="load" data-dev="kb">
 <canvas id="gl" aria-label="Race track"></canvas><div id="shade"></div>
 <div id="hud" aria-hidden="true">
-  <div class="tower"><div class="tlap"><span id="lapL">Lap</span><b id="lap">1</b><i id="lapN">/3</i></div><div id="rows"></div></div>
+  <div class="tower"><div class="tlap"><u id="who"></u><span id="lapL">Lap</span><b id="lap">1</b><i id="lapN">/3</i></div><div id="rows"></div></div>
   <div class="times"><div class="cur" id="tCur">0:00.0</div><div class="secs"><i id="s0">S1</i><i id="s1">S2</i><i id="s2">S3</i></div>
     <dl><dt>Last</dt><dd id="tLast">–</dd><dt>Best</dt><dd id="tBest">–</dd><dt>Track</dt><dd id="tRoad">–</dd></dl></div>
   <div class="tyre"><div class="t1"><span id="tyB"></span><b id="tyN"></b><div class="ws"><i id="w0"></i><i id="w1"></i><i id="w2"></i><i id="w3"></i></div><em id="tyL"></em></div>
@@ -20,7 +20,7 @@
     <rect x="78" y="189" width="84" height="9" rx="1.5" class="bt"/><rect x="78" y="189" width="84" height="9" rx="1.5" id="bat"/><text x="120" y="213" class="u" id="batT">BOOST</text>
   </svg>
 </div>
-<main id="menu" class="panel"><h1>Final Lap</h1><p class="venue">Hanoi Circuit<span>5.607 km</span><span>23 turns</span></p><div id="menuL" class="list"></div></main>
+<main id="menu" class="panel"><h1>Final Lap</h1><p class="venue">Hanoi Circuit<span>5.607 km</span><span>23 turns</span></p><p id="menuN" class="hint" role="status"></p><div id="menuL" class="list"></div></main>
 <section id="settings" class="panel wide"><h2>Settings</h2><div id="setL" class="list"></div><p id="hint" class="hint"></p></section>
 <section id="controls" class="panel wide"><h2>Controls</h2><p id="padS" class="hint"></p><table id="ctlT"></table><p class="credit">Circuit and city map data © OpenStreetMap contributors</p><div id="ctlL" class="list"></div></section>
 <section id="pause" class="panel"><h2>Paused</h2><p id="pauseN" class="hint"></p><div id="pauL" class="list"></div></section>

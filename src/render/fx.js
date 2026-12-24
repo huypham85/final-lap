@@ -16,9 +16,9 @@ export function makeSpray(max = 7000) {
   const base = new THREE.InstancedBufferGeometry(); base.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); base.setIndex([0, 1, 2, 0, 2, 3]);
   const A = new THREE.InstancedBufferAttribute(new Float32Array(max * 4).fill(-99), 4), B = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4), C = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4);
   for (const x of [A, B, C]) x.setUsage(THREE.DynamicDrawUsage); base.setAttribute('a', A); base.setAttribute('b', B); base.setAttribute('c', C);
-  const u = { t: { value: 0 }, own: { value: 1 }, fog: { value: FOG }, near: { value: 1 }, nz: { value: puffNoise() } };
+  const u = { t: { value: 0 }, own: { value: 1 }, me: { value: 1 }, fog: { value: FOG }, near: { value: 1 }, nz: { value: puffNoise() } };
   const m = new THREE.Mesh(base, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: u, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    vertexShader: `attribute vec4 a,b,c;uniform float t,own,near;varying vec2 q;varying float al,seed,k,dz;varying vec3 col;
+    vertexShader: `attribute vec4 a,b,c;uniform float t,own,me,near;varying vec2 q;varying float al,seed,k,dz;varying vec3 col;
     void main(){float age=t-a.w,life=b.w,x=age/life;if(age<0.||x>=1.){gl_Position=vec4(2.,2.,2.,1.);return;}
       bool drop=c.x<0.;float sz=abs(c.x);seed=fract(a.x*7.13+a.w*3.7);k=drop?1.:0.;
       float dr=drop?1.6:2.6;vec3 p=a.xyz+b.xyz*(1.-exp(-dr*age))/dr;p.y+=drop?-4.9*age*age:.35*age;
@@ -27,14 +27,14 @@ export function makeSpray(max = 7000) {
       vec2 o=position.xy;if(drop){vec4 v2=viewMatrix*modelMatrix*vec4(vel,0.);vec2 dir=normalize(v2.xy+1e-4);float L=1.+min(length(v2.xy)*.22,7.);o=dir*position.y*L+vec2(-dir.y,dir.x)*position.x;}
       else{float an=seed*6.28+age*(seed-.5)*1.6;o=mat2(cos(an),sin(an),-sin(an),cos(an))*o;}
       mv.xy+=o*g;gl_Position=projectionMatrix*mv;q=position.xy;
-      float ow=c.w>.5?own:1.;al=(drop?.55:.46)*c.z*(drop?1.-x:smoothstep(0.,.07,x)*pow(1.-x,1.5))*ow*smoothstep(1.2*near,(drop?4.:9.)*near,dz);
+      float ow=abs(c.w-me)<.5?own:1.;al=(drop?.55:.46)*c.z*(drop?1.-x:smoothstep(0.,.07,x)*pow(1.-x,1.5))*ow*smoothstep(1.2*near,(drop?4.:9.)*near,dz);
       float L=c.y;float red=L>2.?1.:0.;L-=red*4.;col=vec3(.44,.49,.55)*(.12+L);col+=red*vec3(.62,.03,.02)*exp(-age*11.);}`,
     fragmentShader: `varying vec2 q;varying float al,seed,k,dz;varying vec3 col;uniform vec3 fog;uniform sampler2D nz;
     void main(){float r=dot(q,q);if(r>1.)discard;float d=k>.5?1.-r:pow(1.-r,1.15)*smoothstep(.22,.85,texture2D(nz,q*.27+vec2(seed*7.3,seed*3.1)).r*1.071)*1.55;float A=clamp(al*d,0.,1.);vec3 c=col*(k>.5?1.5:.85+.4*q.y*0.);c=mix(c,fog,1.-exp(-dz*.0045));gl_FragColor=vec4(c*A,A);}` }));
   m.material.vertexShader = m.material.vertexShader; m.frustumCulled = false; m.renderOrder = 5; base.instanceCount = max;
   let i = 0, lo = 1e9, hi = -1;
   return { mesh: m, u, clear() { A.array.fill(-99); A.needsUpdate = true; },
-    emit(x, y, z, vx, vy, vz, t, life, size, light, alpha, own, drop, red) { const k = i * 4; A.array.set([x, y, z, t], k); B.array.set([vx, vy, vz, life], k); C.array.set([drop ? -size : size, light + (red ? 4 : 0), alpha, own ? 1 : 0], k); i = (i + 1) % max; lo = 0; },
+    emit(x, y, z, vx, vy, vz, t, life, size, light, alpha, own, drop, red) { const k = i * 4; A.array.set([x, y, z, t], k); B.array.set([vx, vy, vz, life], k); C.array.set([drop ? -size : size, light + (red ? 4 : 0), alpha, own], k); i = (i + 1) % max; lo = 0; },
     flush() { if (lo === 0) { A.needsUpdate = B.needsUpdate = C.needsUpdate = true; lo = 1; } } };
 }
 
