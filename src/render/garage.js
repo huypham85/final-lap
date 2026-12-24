@@ -1,7 +1,7 @@
 // The pit building's street side: a furnished garage per team with its light worked out in advance,
 // the team sign above it, the hospitality lounge upstairs and the boom that carries the air lines.
 import * as THREE from 'three'; import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import data from '../people/garage.bin'; import { TEAMS } from '../teams.js';
+import data from '../people/garage.bin'; import { TEAMS } from '../teams.js'; import { FOG, SKY, skyU } from './day.js';
 const FONT = '"Titillium Web", sans-serif', cv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
 const tex = (c, srgb = 1) => { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 function screens() { // 6 x 4 pages of timing, traces, maps and camera pictures
@@ -20,8 +20,8 @@ export function makeGarages(T, refl, place) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('aG', new THREE.BufferAttribute(A, 4)); g.setIndex(new THREE.BufferAttribute(I, 1)); g.setAttribute('tm', new THREE.InstancedBufferAttribute(Float32Array.from(TEAMS, (_, i) => i), 1));
   // team names, white on clear; two rows a team: name, number
   const [nc, ng] = cv(1024, 128 * n); ng.textAlign = 'center'; ng.textBaseline = 'middle'; ng.fillStyle = '#fff'; TEAMS.forEach((t, i) => { ng.font = `italic 700 112px ${FONT}`; ng.fillText(t.name.toUpperCase(), 512, i * 128 + 68, 980); }); const names = tex(nc, 0), lin = h => { const c = new THREE.Color(h); return new THREE.Vector3(c.r, c.g, c.b); };
-  const U = { tS: { value: screens() }, tN: { value: names }, base: { value: TEAMS.map(t => lin(t.base)) }, alt: { value: TEAMS.map(t => { const c = new THREE.Color(t.alt); return c.r + c.g + c.b < .02 ? lin(t.hi) : lin(t.alt); }) }, fogC: { value: new THREE.Color(.0195, .0225, .027) } };
-  const common = `uniform sampler2D tS,tN;uniform vec3 base[${n}],alt[${n}],fogC;varying vec3 lp,wp,ln,lc;varying float tid;float hg(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}float ln1(float d,float w){float f=max(fwidth(d),1e-4);return (1.-smoothstep(w-f,w+f,abs(d)))*min(1.,w*3./f);}
+  const U = { tS: { value: screens() }, tN: { value: names }, base: { value: TEAMS.map(t => lin(t.base)) }, alt: { value: TEAMS.map(t => { const c = new THREE.Color(t.alt); return c.r + c.g + c.b < .02 ? lin(t.hi) : lin(t.alt); }) }, fogC: { value: FOG }, ...skyU };
+  const common = `${SKY}uniform sampler2D tS,tN;uniform vec3 base[${n}],alt[${n}],fogC;varying vec3 lp,wp,ln,lc;varying float tid;float hg(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}float ln1(float d,float w){float f=max(fwidth(d),1e-4);return (1.-smoothstep(w-f,w+f,abs(d)))*min(1.,w*3./f);}
     float strips(vec2 p){float h=p.x>0.?1.:-1.;vec2 q=vec2(abs(abs(p.x-h*6.5)-3.),p.y);float a=0.;for(int i=0;i<3;i++){vec2 d=abs(vec2(q.x,q.y-1.3-3.*float(i)))-vec2(1.8,.08);a+=1.-smoothstep(0.,.07,max(d.x,d.y));}return a;}
     float name(vec2 q,float t){return q.x<0.||q.x>1.||q.y<0.||q.y>1.?0.:texture2D(tN,vec2(q.x,1.-(t+1.-q.y)/${n}.)).a;}`;
   const mat = new THREE.ShaderMaterial({ uniforms: U, side: THREE.DoubleSide, vertexShader: 'attribute vec4 aG;attribute float tm;varying vec4 vG;varying vec3 lp,wp,ln,lc;varying float tid;void main(){vG=aG;tid=tm;lp=vec3(position.xy,-position.z);ln=vec3(normal.xy,-normal.z);vec4 w=modelMatrix*instanceMatrix*vec4(position,1.);wp=w.xyz;mat3 m=mat3(modelMatrix)*mat3(instanceMatrix);vec3 c=transpose(m)*(cameraPosition-w.xyz);lc=vec3(c.xy,-c.z);gl_Position=projectionMatrix*viewMatrix*w;}',
@@ -38,7 +38,7 @@ export function makeGarages(T, refl, place) {
       vec3 o=em>0.?c*em:c*E*.72*vec3(1.,.985,.95);
       // polished things show the strips and the back wall
       if(gloss>0.){vec3 R=reflect(-V,n);float F=mix(.04,1.,pow(1.-max(dot(V,n),0.),5.))*gloss;vec3 r=vec3(.03);if(R.y>.02){float s=(4.2-lp.y)/R.y;vec3 h=lp+R*s;if(h.z>0.&&h.z<9.)r=vec3(2.4)*strips(h.xz);else if(R.z>.01){float z=(9.-lp.z)/R.z;h=lp+R*z;r=wallC(h,b,a,tid)*.42;}}o+=r*F*(.6+.4*hg(floor(lp.xz*60.)));}
-      float d=distance(cameraPosition,wp);o=mix(o,fogC*1.1,1.-exp(-d*d*.0000105));gl_FragColor=vec4(o,1.);}` });
+      float d=distance(cameraPosition,wp);o=mix(o,fogC*mix(1.1,1.,uDay),1.-exp(-d*d*mix(.0000105,.0000012,uDay)));gl_FragColor=vec4(o,1.);}` });
   const bays = new THREE.InstancedMesh(g, mat, n), M = new THREE.Object3D(); bays.frustumCulled = false; TEAMS.forEach((_, i) => { const p = T.at(T.startS + T.pit.boxAt(i), T.pit.face); M.position.set(p.x, .015, -p.y); M.rotation.y = p.h; M.updateMatrix(); bays.setMatrixAt(i, M.matrix); }); refl.add(bays);
 
   // --- the front: sign band, then the lounge behind glass (rooms worked out in the shader), slats between the floors
@@ -47,7 +47,7 @@ export function makeGarages(T, refl, place) {
     fragmentShader: `${common}
     void main(){int t=int(tid+.5);vec3 b=base[t],a=alt[t],o;vec3 V=normalize(lc);
       if(lp.y<5.38){ // sign: a lit panel with raised letters
-        float h=lp.x>0.?1.:-1.;vec2 q=vec2((lp.x-h*6.6)/6.6+.5,(lp.y-4.82)/.86+.5);o=b*.34+.004;o*=.8+.35*smoothstep(4.3,5.3,lp.y);float s=name(q-vec2(.004,-.03),tid);o*=1.-.6*s;float nm=name(q,tid);vec3 nk=dot(b,vec3(.3,.6,.1))>.32?vec3(.02):vec3(.92);o=mix(o,nk,nm);o=mix(o,a*.9+.02,ln1(lp.y-4.29,.035));o+=vec3(1.1)*ln1(lp.y-5.34,.02);o*=1.-.6*ln1(fract(lp.x/3.3+.5)*3.3-1.65,.006);}
+        float h=lp.x>0.?1.:-1.;vec2 q=vec2((lp.x-h*6.6)/6.6+.5,(lp.y-4.82)/.86+.5);o=b*mix(.34,.85,uDay)+.004;o*=.8+.35*smoothstep(4.3,5.3,lp.y);float s=name(q-vec2(.004,-.03),tid);o*=1.-.6*s;float nm=name(q,tid);vec3 nk=dot(b,vec3(.3,.6,.1))>.32?vec3(.02):vec3(.92);o=mix(o,nk,nm);o=mix(o,a*.9+.02,ln1(lp.y-4.29,.035));o+=vec3(1.1)*ln1(lp.y-5.34,.02);o*=1.-.6*ln1(fract(lp.x/3.3+.5)*3.3-1.65,.006);}
       else{ // lounge: each room is a box 6.6 m wide, 3.6 m high, 7 m deep
         vec3 D=-V;D.z=min(D.z,-.001);vec3 p=vec3(lp.x,lp.y-5.5,0.);float w=6.6;vec2 cell=vec2(floor(p.x/w),0.);float x0=cell.x*w;float r=hg(vec2(cell.x+tid*7.,3.));vec3 q=vec3(p.x-x0,p.y,0.);float hgt=3.45;
         float tx=(D.x>0.?(w-q.x):-q.x)/(abs(D.x)<1e-4?1e-4:D.x),ty=(D.y>0.?(hgt-q.y):-q.y)/(abs(D.y)<1e-4?1e-4:D.y),tz=7./-D.z;float m=min(tx,min(ty,tz));vec3 h=q+D*m;float dep=-h.z;vec3 wm=mix(vec3(1.,.74,.45),vec3(1.,.9,.76),r);
@@ -57,8 +57,8 @@ export function makeGarages(T, refl, place) {
         else o=vec3(.36,.33,.29)*wm*L*(.8+.2*step(.04,abs(fract(dep)-.5)));
         // guests at the rail and further in
         for(int j=0;j<3;j++){float z=.5+1.6*float(j);vec3 s=q+D*(z/-D.z);if(s.x<.1||s.x>w-.1||z>7.||s.y<0.||s.y>hgt)continue;float cw=.62+.1*float(j);float id=floor(s.x/cw);float rr=hg(vec2(id+cell.x*13.+tid*31.,float(j)*7.+1.));if(rr>.62-.12*float(j))continue;vec2 u=vec2(s.x-(id+.5)*cw+(rr-.3)*.14,s.y);float ht=1.6+.22*fract(rr*31.);float hd=length((u-vec2(0.,ht-.12))/vec2(.085,.115));float sh=smoothstep(ht-.2,ht-.42,u.y);float body=abs(u.x)-mix(.05,.215-.03*smoothstep(1.,.6,u.y),sh);float f=max(fwidth(u.x),.004);float A=max(1.-smoothstep(1.-f*8.,1.+f*8.,hd),(1.-smoothstep(-f,f,body))*step(u.y,ht-.2));if(A>.02){vec3 cl=fract(rr*77.)<.4?vec3(.42):fract(rr*77.)<.6?b*.7:vec3(.035,.04,.05);cl=u.y>ht-.24?mix(vec3(.30,.17,.11),vec3(.5,.31,.22),fract(rr*13.)):cl;float rim=smoothstep(.0,.2,abs(u.x))*.5+.25;o=mix(o,cl*wm*(rim+.25*smoothstep(1.,1.8,u.y)),A);break;}}
-        float mul=max(ln1(fract(lp.x/2.2+.5)*2.2-1.1,.035),max(ln1(lp.y-5.46,.09),ln1(lp.y-6.42,.018)));float F=.05+.9*pow(1.-max(V.z,0.),5.);o=o*(1.-F)*.62+vec3(.02,.024,.03)*F*2.;o=mix(o,vec3(.022,.024,.027),mul);if(lp.y>9.)o=vec3(.02);}
-      float d=distance(cameraPosition,wp);o=mix(o,fogC*1.1,1.-exp(-d*d*.0000105));gl_FragColor=vec4(o,1.);}` });
+        float mul=max(ln1(fract(lp.x/2.2+.5)*2.2-1.1,.035),max(ln1(lp.y-5.46,.09),ln1(lp.y-6.42,.018)));float F=.05+.9*pow(1.-max(V.z,0.),5.);o=o*(1.-F)*mix(.62,.5,uDay)+mix(vec3(.02,.024,.03)*F*2.,fogC*(.16+.8*F),uDay);o=mix(o,vec3(.022,.024,.027),mul);if(lp.y>9.)o=vec3(.02);}
+      float d=distance(cameraPosition,wp);o=mix(o,fogC*mix(1.1,1.,uDay),1.-exp(-d*d*mix(.0000105,.0000012,uDay)));gl_FragColor=vec4(o,1.);}` });
   refl.add(new THREE.Mesh(mergeGeometries(face), fm));
 
   // --- boom over each box: two arms from the building, a cross beam, hose reels, work lights

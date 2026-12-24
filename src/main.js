@@ -4,7 +4,7 @@ import { makeTrack, mod } from './track.js'; import { DT } from './physics.js'; 
 import { makeWorld, LAMP_GAP } from './render/world.js'; import { makeCarModel, poseCar, fitTyres, warmTyres, setEnv, wheelScreen } from './render/car.js'; import { makeSpray, makeRain, makePost } from './render/fx.js';
 import { COMP, treadOf, wearGrip, worn } from './tyres.js'; import { canBrake, makeInput } from './input.js'; import { makeAudio } from './audio.js'; import { makeUI, fmt } from './ui.js';
 
-const DEF = { players: 1, team2: 1, dev1: 'kb', split: 'h', cam2: 0, team: 0, rivals: 10, level: 1, laps: 3, weather: 'heavy', tyre: 'auto', wear: 1, limits: 1, steerA: 1, tc: 1, abs: 1, brk: 1.2, bite: 2, brakeKey: 'KeyS', auto: 1, line: 0, sens: 3, rumble: 80, gfx: 'auto', fx: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1, volume: 70, cam: 0, hanoi: {} };
+const DEF = { players: 1, team2: 1, dev1: 'kb', split: 'h', cam2: 0, team: 0, rivals: 10, level: 1, laps: 3, weather: 'heavy', time: 'night', tyre: 'auto', wear: 1, limits: 1, steerA: 1, tc: 1, abs: 1, brk: 1.2, bite: 2, brakeKey: 'KeyS', auto: 1, line: 0, sens: 3, rumble: 80, gfx: 'auto', fx: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1, volume: 70, cam: 0, hanoi: {} };
 const store = { get() { try { return JSON.parse(localStorage.getItem('vongcuoi') || '{}'); } catch { return {}; } }, set(v) { try { localStorage.setItem('vongcuoi', JSON.stringify(v)); } catch {} } };
 const cfg = { ...DEF, ...store.get() }; if (!TEAMS[cfg.team]) cfg.team = 0; if (!TEAMS[cfg.team2]) cfg.team2 = 1; if (!canBrake(String(cfg.brakeKey))) cfg.brakeKey = DEF.brakeKey; if (cfg.best || cfg.bests) { delete cfg.best; delete cfg.bests; } if (!WEATHER.some(w => w[1] === cfg.weather)) cfg.weather = 'heavy';
 const save = () => store.set(cfg), clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -17,9 +17,9 @@ async function boot() {
   renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
   const T = makeTrack(), W = makeWorld(T, renderer), cam = new THREE.PerspectiveCamera(60, 1, .12, 1500), spray = makeSpray(), rain = makeRain(), post = makePost(renderer, W.scene, cam);
   W.refl.add(spray.mesh); W.scene.add(rain.mesh); const rRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 0 }); W.U.uRefl.value = rRT.texture;
-  const models = TEAMS.map((t, i) => { const m = makeCarModel(t, i === cfg.team ? 3072 : 2048); setEnv(m, W.envTex); m.visible = false; W.refl.add(m); return m; });
+  const models = TEAMS.map((t, i) => { const m = makeCarModel(t, i === cfg.team ? 3072 : 2048); setEnv(m, W.env); m.visible = false; W.refl.add(m); return m; });
   // a second car of the same team: its own number and helmet, painted when somebody first picks it
-  const twins = {}, twin = i => twins[i] ??= (() => { const t = TEAMS[i], m = makeCarModel({ ...t, num: t.num2, helmet: [...t.helmet].reverse() }, 2048); setEnv(m, W.envTex); W.refl.add(m); return m; })();
+  const twins = {}, twin = i => twins[i] ??= (() => { const t = TEAMS[i], m = makeCarModel({ ...t, num: t.num2, helmet: [...t.helmet].reverse() }, 2048); setEnv(m, W.env); W.refl.add(m); return m; })();
   const input = makeInput(cfg), audio = makeAudio(cfg);
   // who is at the wheel: one or two of { car, no, dev, cam (name of the setting), eye, hud, told, wrongMsg }
   let players = [], race = null, state = 'menu', free = false, acc = 0, clock = 0, paused = false, view = null, rep = null, rec = [], doneT = 0, fade = 1, fadeTo = 0, shotT = 0;
@@ -36,7 +36,9 @@ async function boot() {
   function pause(n) { paused = true; input.stopRumble(); ui.pauseNote(n); ui.show('pause'); }
   document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'race' && !paused && !done()) pause(''); });
 
-  function applyCfg() { for (const { car } of players) car[car.kept ? 'kept' : 'assist'] = { tc: cfg.tc, abs: cfg.abs, steer: cfg.steerA, auto: !!cfg.auto, brk: cfg.brk }; W.U.uLine.value = state === 'race' && cfg.line ? 1 : 0; resize(); }
+  // night or day: swap the world's light, what the cars mirror, and the exposure
+  function daylight() { const on = cfg.time === 'day'; if (W.day === on) return; W.setDay(on); for (const m of [...models, ...Object.values(twins)]) setEnv(m, W.env); post.u.ex.value = on ? 1.08 : 1.5; post.u.sa.value = on ? 1.16 : 1.05; post.u.vg.value = on ? .3 : .62; post.bloom.strength = on ? .12 : .3; }
+  function applyCfg() { daylight(); for (const { car } of players) car[car.kept ? 'kept' : 'assist'] = { tc: cfg.tc, abs: cfg.abs, steer: cfg.steerA, auto: !!cfg.auto, brk: cfg.brk }; W.U.uLine.value = state === 'race' && cfg.line ? 1 : 0; resize(); }
   function setCars() { const used = new Set(); [...models, ...Object.values(twins)].forEach(m => m.visible = false); [...race.cars].sort((a, b) => (a.who || 0) - (b.who || 0)).forEach(c => { const i = TEAMS.indexOf(c.team); c.model = used.has(i) ? twin(i) : models[i]; used.add(i); c.model.visible = true; fitTyres(c.model, c.tyre.k); }); spray.clear(); camS.init = false; }
   const rivals = () => two() ? cfg.rivals : Math.max(1, cfg.rivals), others = () => TEAMS.filter((_, i) => i !== cfg.team && !(two() && i === cfg.team2)).slice(0, rivals());
   // menu: the chosen car on pole with the rest of the grid lined up behind it
@@ -106,7 +108,7 @@ async function boot() {
   // --- size and automatic quality
   let rainOn = true, rainN = 18000;
   function weatherLook({ rain: r, wet }) {
-    W.U.uWet.value = W.HN.treeU.wet.value = wet; W.U.uRain.value = r; const h = .35 + .65 * Math.max(r, wet * .5); W.U.uFogD.value = .0052 * h; W.scene.fog.density = .0048 * h; W.glow.material.uniforms.haze.value = h; W.beamU.k.value = .25 + .75 * Math.max(r, wet * .4);
+    W.U.uWet.value = W.HN.treeU.wet.value = wet; W.U.uRain.value = r; const h = (.35 + .65 * Math.max(r, wet * .5)) * (W.day ? .62 : 1); W.sky3(sm(0, .45, Math.max(r, wet * .3))); W.U.uFogD.value = .0052 * h; W.scene.fog.density = .0048 * h; W.glow.material.uniforms.haze.value = h; W.beamU.k.value = .25 + .75 * Math.max(r, wet * .4);
     rainOn = r > .02; rain.u.I.value = .55 + .45 * r; rain.mesh.geometry.setDrawRange(0, 2 * Math.round(rainN / 2 * r));
   }
   let scale = 1, low = false, ft = 16, slowN = 0, fastN = 0;
@@ -163,7 +165,7 @@ async function boot() {
     if (rep) { rep.t += dt; if (rep.t >= rep.end) { rep.t = rep.start; rep.i = 0; spray.clear(); fade = 1; camS.mode = ''; } while (rep.i < rec.length - 2 && rec[rep.i + 1].t < rep.t) rep.i++; const a = rec[rep.i], b = rec[rep.i + 1]; sky = a.sky; P = a.P.map((x, k) => mix(x, b.P[k], clamp((rep.t - a.t) / Math.max(.001, b.t - a.t), 0, 1))); }
     weatherLook(sky);
     // each car once
-    const menu = state === 'menu'; P.forEach((p, i) => { fitTyres(p.model, p.ty); p.on = poseCar(p.model, { x: p.x, y: p.y, h: p.h, steer: p.st, spin: p.sp, pitch: p.p, roll: p.r, heave: p.hv, v: p.v, sv: p.sv }, clock + i * .13, sky.wet, W.lampOf(p.s), menu ? clock * .035 : -(p.s - T.startS) / LAMP_GAP * Math.PI / 4); if (!paused && !menu) throwSpray(p, dt, 1 + players.findIndex(q => q.car.id === p.id), p.on, sky.wet); });
+    const menu = state === 'menu'; P.forEach((p, i) => { fitTyres(p.model, p.ty); p.on = poseCar(p.model, { x: p.x, y: p.y, h: p.h, steer: p.st, spin: p.sp, pitch: p.p, roll: p.r, heave: p.hv, v: p.v, sv: p.sv }, clock + i * .13, sky.wet, W.lampOf(p.s), menu ? clock * .035 : -(p.s - T.startS) / LAMP_GAP * Math.PI / 4, W.day); if (!paused && !menu) throwSpray(p, dt, 1 + players.findIndex(q => q.car.id === p.id), p.on, sky.wet); });
     spray.flush(); spray.u.t.value = rain.u.t.value = clock; W.U.uTime.value = clock % 1000; W.HN.waveU.t.value = W.HN.treeU.t.value = clock % 1000; W.lights.forEach((m, i) => m.color.setRGB(i < race.lights ? 12 : .02, i < race.lights ? .5 : .003, .003)); fade += (fadeTo - fade) * (1 - Math.exp(-dt * 5));
     const pits = P.filter(p => p.bx >= 0).sort((a, b) => a.sv - b.sv).map(p => ({ t: p.bx, sv: p.sv, from: p.tf, to: p.tt })), ears = [];
     // then once for each half of the screen; the replay and the menu follow a single car
@@ -176,7 +178,7 @@ async function boot() {
       W.crowd.userData.watch(near.map(q => q[1])); W.pit.update(pits, paused || n ? 0 : dt, at, sky.wet); for (const [d, p] of near) for (const m of p.model.userData.fine) m.visible = d < 30;
       // the road shader lights and shades the five cars nearest the camera
       for (let i = 0; i < 5; i++) { const p = near[i]?.[1]; if (p) { W.U.uCar.value[i].set(p.x, -p.y, Math.cos(p.h), Math.sin(p.h)); W.U.uTail.value[i].set(p.x - Math.cos(p.h) * 2.9, -(p.y - Math.sin(p.h) * 2.9), p.on ? 1 : .03, 0); } else { W.U.uCar.value[i].set(1e5, 1e5, 1, 0); W.U.uTail.value[i].set(1e5, 1e5, 0, 0); } }
-      W.key.target.position.set(foc.x, 0, -foc.y); W.key.position.set(foc.x - 9, 26, -foc.y + 11); if (mode === 'pod') wheelScreen(foc.model, v.car.gear < 0 ? 'R' : v.car.gear, foc.v * 3.6, clamp((foc.rpm - 6000) / 5600, 0, 1));
+      W.sun(foc.x, -foc.y); if (mode === 'pod') wheelScreen(foc.model, v.car.gear < 0 ? 'R' : v.car.gear, foc.v * 3.6, clamp((foc.rpm - 6000) / 5600, 0, 1));
       spray.u.me.value = fi < 0 ? 1 : 1 + players.findIndex(q => q.car === v.car); spray.u.own.value = mode === 'chase' ? .42 : mode === 'pod' ? .4 : 1; rain.u.cv.value.copy(g.tv ? V(0, 0, 0) : camS.vel); W.HN.far.position.set(at.x, 0, at.z); W.sky.position.set(at.x, 0, at.z);
       const m = post.u; m.t.value = clock % 1000; m.blur.value = cfg.fx && !g.tv && !menu ? (mode === 'show' ? .01 : .065) * sm(30, 95, foc.v) : 0; m.drops.value = menu ? 0 : (mode === 'pod' ? .9 : mode === 'chase' ? .28 : .35) * sky.rain; m.fade.value = paused ? .25 : fade;
       camS.right.set(1, 0, 0).applyQuaternion(cam.quaternion); ears.push({ at: at.clone(), right: camS.right, tv: g.tv, mode, fi }); part = n; draw();

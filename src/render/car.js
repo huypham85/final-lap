@@ -129,13 +129,13 @@ export function dressWheel(g, team, kind) { const key = team.code + kind; if (g.
 export const warmTyres = () => Object.keys(COMP).forEach(tyre);
 export function fitTyres(g, kind) { if (g.userData.fit === kind) return; g.userData.fit = kind; const { t, bt } = tyre(kind), r = g.userData.rubber; r.map = t; r.bumpMap = bt; r.bumpScale = COMP[kind].slick ? 0 : kind === 'W' ? 5 : 3; r.roughness = COMP[kind].slick ? .62 : .46; r.needsUpdate = true; }
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), Zv = new THREE.Vector3(0, 0, 1);
-export function poseCar(g, p, time, wet = 1, lamp = 1, phase = 0) {
+export function poseCar(g, p, time, wet = 1, lamp = 1, phase = 0, day = false) {
   const u = g.userData; const sv = p.sv || 0, up = sv ? LIFT(sv) * .07 : 0, bare = sv > .15 && sv < .615; g.position.set(p.x, up, -p.y); g.rotation.y = p.h; u.body.rotation.set(p.roll, 0, p.pitch); u.body.position.y = p.heave;
   u.wheels.forEach((w, i) => { if (i < 2) w.h.rotation.y = p.steer; w.h.visible = !bare; w.s.rotation.z = -p.spin[i]; });
   for (const s of u.spun) s.value = Math.min(2.4, Math.abs(p.v || 0) / .33 / 125);
   const on = wet > .2 && (time * 4) % 1 < .55; u.tailM.color.setRGB(on ? 7.5 : .5, on ? .16 : .01, on ? .1 : .01);
-  u.U.uBead.value = Math.min(1, wet * 1.4); u.U.uT.value = time % 600; u.U.uLit.value = .55 + .6 * lamp;
+  u.U.uBead.value = Math.min(1, wet * 1.4); u.U.uT.value = time % 600; u.U.uLit.value = day ? 1 : .55 + .6 * lamp;
   // lamps sweep over the bodywork as the car passes under them
-  qa.setFromAxisAngle(Y, p.h).multiply(qb.setFromAxisAngle(Zv, phase)); for (const m of u.env) m.envMapRotation.setFromQuaternion(qa); return on;
+  if (day) qa.identity(); else qa.setFromAxisAngle(Y, p.h).multiply(qb.setFromAxisAngle(Zv, phase)); for (const m of u.env) m.envMapRotation.setFromQuaternion(qa); return on;
 }
 export function wheelScreen(g, gear, speed, rpm) { const s = g.userData.screen, key = gear + '|' + Math.round(speed / 3) + '|' + Math.round(rpm * 10); if (key === s.last) return; s.last = key; const x = s.c.getContext('2d'); x.fillStyle = '#030405'; x.fillRect(0, 0, 128, 64); for (let i = 0; i < 10; i++) { x.fillStyle = i < rpm * 10 ? i < 5 ? '#3f6' : i < 8 ? '#f43' : '#48f' : '#15181b'; x.fillRect(5 + i * 12, 4, 9, 7); } x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = `900 44px ${FONT}`; x.fillText(gear, 64, 57); x.font = `700 17px ${FONT}`; x.fillText(Math.round(speed), 24, 42); s.t.needsUpdate = true; }

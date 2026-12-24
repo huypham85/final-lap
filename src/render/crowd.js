@@ -2,17 +2,17 @@
 // so the picture always matches the side you see. They follow the nearest car with their heads, and those on
 // their feet clap, wave and cheer as it comes past. Shirts and caps are coloured one by one here.
 import * as THREE from 'three';
-import fansUrl from '../people/fans.webp'; import { TEAMS } from '../teams.js'; import { rnd } from './tex.js';
+import fansUrl from '../people/fans.webp'; import { TEAMS } from '../teams.js'; import { rnd } from './tex.js'; import { dayInst, dayMat } from './day.js';
 export const CALM = 24, LIVE = 8, MAXCARS = 6;
 // what fans wear: their team's colours, or anything else in the wardrobe
 const lin = h => new THREE.Color(h), team = TEAMS.map(t => [lin(t.base), lin(t.hi), lin(t.alt)]), plain = ['#e9e9e6', '#e9e9e6', '#d8dadd', '#16181b', '#1d2024', '#3a3f46', '#7b828a', '#23344f', '#5d7391', '#6d1f27', '#2f4a39', '#a98f63', '#c98a92', '#d9b44a', '#8aa7bd', '#4a3a30'].map(lin), viet = lin('#c4121f');
 function shirt(fan) { const r = rnd(); if (fan >= 0 && r < .58) { const t = team[fan], q = rnd(); return q < .7 ? t[0] : q < .9 ? t[1] : t[2]; } if (r < .70) return viet; if (r < .80) return team[Math.floor(rnd() * team.length)][0]; return plain[Math.floor(rnd() * plain.length)]; }
 
-// who: [x, y, z, heading, light, team they support or -1, may stand]
+// who: [x, y, z, heading, light, team they support or -1, may stand, light by day]
 export function makeCrowd(who, time) {
   const map = typeof document === 'undefined' ? new THREE.Texture() : new THREE.TextureLoader().load(fansUrl); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   const U = { ct: time, cars: { value: Array.from({ length: MAXCARS }, () => new THREE.Vector3(1e6, 1e6, 0)) } };
-  const g = new THREE.PlaneGeometry(1, 1).translate(.5, .5, 0), n = who.length, a = new Float32Array(n * 2), tint = new Float32Array(n * 3);
+  const g = new THREE.PlaneGeometry(1, 1).translate(.5, .5, 0), n = who.length, a = new Float32Array(n * 2), tint = new Float32Array(n * 3), dc = new Float32Array(n * 3);
   const mat = new THREE.MeshBasicMaterial({ map, alphaTest: .45, side: THREE.DoubleSide, alphaToCoverage: true });
   mat.onBeforeCompile = sh => { Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
@@ -36,7 +36,7 @@ export function makeCrowd(who, time) {
       .replace('#include <map_fragment>', `vec4 px=mix(texture2D(map,uA),texture2D(map,uB),mixF);float cloth=1.-smoothstep(.74,.96,px.a);diffuseColor.rgb*=px.rgb*mix(vec3(1.),vTn,cloth);
         float lod=max(length(dFdx(uA)*vec2(4096.,2048.)),length(dFdy(uA)*vec2(4096.,2048.)));diffuseColor.a=min(1.,px.a/.7*(1.+.25*max(0.,log2(max(lod,1.)))));`); };
   const o = new THREE.InstancedMesh(g, mat, n), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), C = new THREE.Color(); o.frustumCulled = false;
-  who.forEach((p, i) => { const id = p[6] ? CALM + Math.floor(rnd() * LIVE) : Math.floor(rnd() * CALM), c = shirt(p[5]), w = .96 + rnd() * .08; a.set([id, Math.min(.999, rnd()) + (rnd() < .5 ? 1 : 0)], i * 2); tint.set([c.r * .97 + .015, c.g * .97 + .015, c.b * .97 + .015], i * 3); o.setMatrixAt(i, M.compose(V.set(p[0], p[1], p[2]), Q.setFromEuler(E.set(0, p[3], 0)), one)); o.setColorAt(i, C.setRGB(p[4] * w, p[4] * .985, p[4] * (1.96 - w)).multiplyScalar(1.12)); });
+  who.forEach((p, i) => { const id = p[6] ? CALM + Math.floor(rnd() * LIVE) : Math.floor(rnd() * CALM), c = shirt(p[5]), w = .96 + rnd() * .08; a.set([id, Math.min(.999, rnd()) + (rnd() < .5 ? 1 : 0)], i * 2); tint.set([c.r * .97 + .015, c.g * .97 + .015, c.b * .97 + .015], i * 3); o.setMatrixAt(i, M.compose(V.set(p[0], p[1], p[2]), Q.setFromEuler(E.set(0, p[3], 0)), one)); o.setColorAt(i, C.setRGB(p[4] * w, p[4] * .985, p[4] * (1.96 - w)).multiplyScalar(1.12)); dc.fill(p[7] * w, i * 3, i * 3 + 3); }); dayMat(mat, 0xffffff); dayInst(o, dc);
   g.setAttribute('cl', new THREE.InstancedBufferAttribute(a, 2)); g.setAttribute('tn', new THREE.InstancedBufferAttribute(tint, 3));
   // cars: [{ x, y, v }] on the track, the ones nearest to the camera first
   o.userData.watch = cars => { for (let i = 0; i < MAXCARS; i++) { const c = cars[i], u = U.cars.value[i]; if (c) u.set(c.x, -c.y, c.v); else u.set(1e6, 1e6, 0); } };

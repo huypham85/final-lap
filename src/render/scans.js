@@ -1,5 +1,5 @@
 // Scanned surfaces and trees, CC0 from Poly Haven (sources: src/tex/SOURCES.md).
-import * as THREE from 'three';
+import * as THREE from 'three'; import { DAY, S, SKY, skyU } from './day.js';
 import roadUrl from '../tex/road.webp'; import grassUrl from '../tex/grass.webp'; import concUrl from '../tex/concrete.webp'; import treeUrl from '../tex/trees.webp'; import treeNUrl from '../tex/trees-n.webp';
 
 const all = [], load = (url, o = {}) => { if (typeof document === 'undefined') return new THREE.Texture(); let done; all.push(new Promise(f => { done = f; })); const t = new THREE.TextureLoader().load(url, done, undefined, done); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return Object.assign(t, o); };
@@ -15,7 +15,7 @@ export function makeTrees(list, lamps, fog) {
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = n;
   list.forEach((t, i) => { let b = null, bd = 1e9; for (const l of lamps) { const d = (l.x - t.x) ** 2 + (l.z + t.y) ** 2; if (d < bd) { bd = d; b = l; } } A.set([t.x, -t.y, t.size, t.yaw], i * 4); B.set([b.x, b.z, t.kind, t.yaw * 3.7], i * 4); C.set(t.tint, i * 3); });
   g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(B, 4)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(C, 3));
-  const u = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), map: { value: col }, nm: { value: nor }, t: { value: 0 }, wet: { value: 1 } };
+  const u = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), map: { value: col }, nm: { value: nor }, t: { value: 0 }, wet: { value: 1 } }; Object.assign(u, skyU);
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, fog: true, side: THREE.DoubleSide, alphaToCoverage: true,
     vertexShader: `attribute vec4 iA,iB;attribute vec3 iC;uniform float t;varying vec2 q;varying vec3 wp,R,D,tint,lp;varying float v0,f,kind;
     #include <fog_pars_vertex>
@@ -25,7 +25,7 @@ export function makeTrees(list, lamps, fog) {
       wp=b+R*(position.x*iA.z*.5+sway)+vec3(0.,position.y*iA.z,0.);vec4 mvPosition=viewMatrix*modelMatrix*vec4(wp,1.);gl_Position=projectionMatrix*mvPosition;if(distance(cameraPosition.xz,b.xz)>(modelMatrix[1][1]<0.?140.:620.))gl_Position=vec4(2.,2.,2.,1.);
       #include <fog_vertex>
     }`,
-    fragmentShader: `uniform sampler2D map,nm;uniform float wet;varying vec2 q;varying vec3 wp,R,D,tint,lp;varying float v0,f,kind;
+    fragmentShader: `${SKY}uniform sampler2D map,nm;uniform float wet;varying vec2 q;varying vec3 wp,R,D,tint,lp;varying float v0,f,kind;
     #include <fog_pars_fragment>
     vec2 cell(float v){vec2 p=clamp(q,.004,.996);return vec2((mod(v+.5,${VIEWS}.)-.5+p.x)/${VIEWS}.,(p.y+1.-kind)*.5);}
     void main(){vec2 a=cell(v0),b=cell(v0+1.),dx=dFdx(q)*vec2(${1 / VIEWS},.5),dy=dFdy(q)*vec2(${1 / VIEWS},.5);float k=smoothstep(.35,.65,f);
@@ -37,9 +37,14 @@ export function makeTrees(list, lamps, fog) {
       float sp=pow(max(0.,dot(n,normalize(L+V))),22.)*wet*.05;
       vec3 amb=mix(vec3(.075,.06,.045),vec3(.05,.06,.08),n.y*.5+.5);
       vec3 o=c*(amb+vec3(3.1,3.2,3.3)*at*lit)+vec3(3.4,3.6,3.9)*at*sp;
+      if(uDay>.5){float k2=dot(n,uS),l2=max(0.,(k2+.25)/1.25)+leaf*.6*pow(max(0.,dot(-V,uS)),2.);o=c*(mix(vec3(1.25,1.36,1.5),vec3(.62,.76,.95),uSun)*(.7+.3*n.y)*(.55+.45*q.y)+vec3(3.1,2.85,2.35)*l2*uSun)+vec3(.9)*pow(max(0.,dot(n,normalize(uS+V))),18.)*.05*(wet+uSun*.5);}
       gl_FragColor=vec4(o,clamp((al-.42)/max(fwidth(al),.001)+.5,0.,1.));if(gl_FragColor.a<.05)discard;
       #include <fog_fragment>
-    }` })); m.frustumCulled = false; m.userData.u = u; return m;
+    }` })); m.frustumCulled = false; m.userData.u = u;
+  // by day each tree lays the shape the sun sees along the ground
+  const h = Math.hypot(S.x, S.z), sh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -8, uniforms: { map: u.map, fogDensity: u.fogDensity, ...skyU },
+    vertexShader: `attribute vec4 iA,iB;varying vec2 q;varying float v0,kind,dz;void main(){vec3 a=vec3(${(-S.x / h).toFixed(4)},0.,${(-S.z / h).toFixed(4)}),r=vec3(a.z,0.,-a.x);v0=floor(mod(atan(-a.x,-a.z)-iA.w,6.28318)/6.28318*${VIEWS}.+.5);kind=iB.z;q=vec2(position.x*.5+.5,position.y);vec3 p=vec3(iA.x,.03,iA.y)+r*position.x*iA.z*.5+a*position.y*iA.z*${(h / S.y).toFixed(4)};vec4 m=viewMatrix*vec4(p,1.);dz=-m.z;gl_Position=distance(cameraPosition.xz,iA.xy)>420.?vec4(2.,2.,2.,1.):projectionMatrix*m;}`,
+    fragmentShader: `uniform sampler2D map;uniform float uSun;varying vec2 q;varying float v0,kind,dz;void main(){vec2 p=clamp(q,.004,.996);float a=texture2D(map,vec2((mod(v0,${VIEWS}.)+p.x)/${VIEWS}.,(p.y+1.-kind)*.5),1.).a;gl_FragColor=vec4(.01,.015,.03,smoothstep(.15,.7,a)*.56*uSun*smoothstep(420.,200.,dz));}` })); sh.frustumCulled = false; sh.visible = false; sh.renderOrder = 1; m.userData.shade = sh; return m;
 }
 
 // adds dirt, lamp falloff and joints to the flat barrier boards; uv.x repeats every 64 m
@@ -56,10 +61,10 @@ export function weatherBoard(mat, wetU) {
 
 // concrete grain, rain streaks and light from the street on walls; night: how much street light the base catches
 export function weatherWall(mat, night = 0) {
-  mat.onBeforeCompile = sh => { sh.uniforms.cn = { value: SCAN.concrete };
+  mat.onBeforeCompile = sh => { sh.uniforms.cn = { value: SCAN.concrete }; sh.uniforms.uDay = DAY;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D cn;varying vec3 vWp;').replace('#include <map_fragment>', `#include <map_fragment>
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D cn;uniform float uDay;varying vec3 vWp;').replace('#include <map_fragment>', `#include <map_fragment>
       {vec2 p=vec2(vWp.x+vWp.z,vWp.y);float a=texture2D(cn,p*.21).r,b=texture2D(cn,p*vec2(.05,.017)+.3).r;float k=.62+.5*a+.5*(b-.2);
-      ${night ? `float win=smoothstep(.03,.10,dot(diffuseColor.rgb,vec3(.333)));vec3 wall=vec3(.055,.05,.044)*k*(.16+${night.toFixed(2)}*exp(-max(vWp.y,0.)/7.));diffuseColor.rgb=mix(diffuseColor.rgb*k+wall,diffuseColor.rgb,win);` : 'diffuseColor.rgb*=k;'}}`); };
+      ${night ? `if(uDay>.5)diffuseColor.rgb*=.55+.45*k;else{float win=smoothstep(.03,.10,dot(diffuseColor.rgb,vec3(.333)));vec3 wall=vec3(.055,.05,.044)*k*(.16+${night.toFixed(2)}*exp(-max(vWp.y,0.)/7.));diffuseColor.rgb=mix(diffuseColor.rgb*k+wall,diffuseColor.rgb,win);}` : 'diffuseColor.rgb*=k;'}}`); };
   mat.customProgramCacheKey = () => 'wall' + night; return mat;
 }

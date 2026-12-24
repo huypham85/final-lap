@@ -1,6 +1,6 @@
 # Final Lap
 
-A sim racing game set on the Hanoi Circuit at night. It runs entirely in the browser, with a keyboard or an Xbox controller.
+A sim racing game set on the Hanoi Circuit, by night or by day. It runs entirely in the browser, with a keyboard or an Xbox controller.
 
 [![Racing on the Hanoi Circuit at night, with a pit stop for new tyres](docs/demo.webp)](https://final-lap-hanoi.vercel.app)
 
@@ -12,6 +12,7 @@ Hanoi built this circuit for a 2020 Formula 1 race that was cancelled. I'm an F1
 
 - The 5.607 km, 23-turn layout, run anticlockwise, with My Dinh National Stadium, the pit building and the surrounding tower blocks
 - Dry, light rain, heavy rain and changeable weather. Water on the road changes grip, braking distances and how much you can see
+- Night under floodlights or day in the sun, in any weather
 - Two players on one screen: one on the keyboard, one on a gamepad, driving for the same team or for two different ones
 - 1 to 10 opponents, four difficulty levels, races from 1 to 20 laps, and free practice
 - Soft, medium, hard, intermediate and wet tyres that heat up and wear out. A dry race of 5 laps or more needs two different compounds

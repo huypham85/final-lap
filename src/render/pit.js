@@ -1,7 +1,7 @@
 // The pit lane: its road, walls, painted boxes and the crews who change the tyres.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { TEAMS } from '../teams.js'; import { makeCrew } from './crew.js'; import { spareWheel, dressWheel, LIFT } from './car.js';
+import { TEAMS } from '../teams.js'; import { dayColors, dayMat } from './day.js'; import { makeCrew } from './crew.js'; import { spareWheel, dressWheel, LIFT } from './car.js';
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export function makePit(T, refl, road, U, lampOf) {
   const G = T.pit, st = T.startS, at = (r, d) => T.at(st + r, d);
@@ -30,7 +30,7 @@ export function makePit(T, refl, road, U, lampOf) {
   for (let r = G.a; r < G.b; r += 4) { const e = Math.min(r + 4, G.b), k = .35 + .65 * lampOf(st + r), stripe = Math.floor((r - G.a) / 4) % 2; quad(at(r, G.wall), at(e, G.wall), 0, 1.06, k); top(at(r, 9.6), at(e, 9.6), at(e, G.wall), at(r, G.wall), 1.075, k * 1.25);
     const o0 = T.outAt(st + r), o1 = T.outAt(st + e); if (Math.min(o0, o1) < 23.3) quad(at(r, o0), at(e, o1), 0, 1.06, k * (stripe ? 1 : .8)); }
   for (const r of [G.a, G.b]) quad(at(r, 9.6), at(r, G.wall), 0, 1.06, 1);
-  const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(q, 3)); wg.setAttribute('color', new THREE.Float32BufferAttribute(qc, 3)); refl.add(new THREE.Mesh(wg, new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x55595c, side: THREE.DoubleSide })));
+  const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(q, 3)); wg.setAttribute('color', new THREE.Float32BufferAttribute(qc, 3)); refl.add(new THREE.Mesh(dayColors(wg, qc.map((_, i) => Math.abs(q[Math.floor(i / 18) * 18 + 1] - q[Math.floor(i / 18) * 18 + 7]) < .01 ? 1.1 : .72)), dayMat(new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x55595c, side: THREE.DoubleSide }), 0xb4b6b5)));
   // 80 km/h boards, and a yellow arrow on the nose of the wall
   const board = (t, r, d, y, bg, fg, s = 1) => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.fillStyle = bg; x.fillRect(0, 0, 256, 256); if (t === '80') { x.fillStyle = '#fff'; x.beginPath(); x.arc(128, 128, 120, 0, 7); x.fill(); x.lineWidth = 26; x.strokeStyle = '#d0121b'; x.beginPath(); x.arc(128, 128, 105, 0, 7); x.stroke(); } x.fillStyle = fg; x.font = `900 ${t.length > 2 ? 104 : 128}px "Titillium Web"`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, 128, 138); const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; const p = at(r, d), o = new THREE.Mesh(new THREE.PlaneGeometry(s, s), new THREE.MeshBasicMaterial({ map: tx, color: 0xa8acb0 })); o.add(new THREE.Mesh(new THREE.PlaneGeometry(s, s).rotateY(Math.PI), new THREE.MeshBasicMaterial({ color: 0x26292c }))); o.position.set(p.x, y, -p.y); o.rotation.y = p.h - Math.PI / 2; refl.add(o); };
   board('80', G.lim0, 10.1, 1.75, '#101214', '#111'); board('80', G.lim0 + 3, T.outAt(st + G.lim0 + 3) + .3, 1.9, '#101214', '#111'); board('PIT', G.a - .2, 10.1, .62, '#e9b80c', '#151200', .92);

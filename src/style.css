@@ -35,7 +35,7 @@ dl{display:grid;grid-template-columns:1fr auto;row-gap:.1em}dt{color:var(--dim)}
 /* two players: a HUD in each half */
 #hud.two{display:none}body[data-split=h] #hud,body[data-split=v] #hud{display:block;font-size:.7em}body[data-split=h] #hud{bottom:50%}body[data-split=h] #hud.two{top:50%;bottom:0;border-top:2px solid #000}body[data-split=v] #hud{right:50%;font-size:.8em}body[data-split=v] #hud.two{left:50%;right:0;border-left:2px solid #000}
 body[data-split=h] #map{left:16.4em}#who{text-decoration:none;font-weight:700;background:var(--ink);color:#0b0c0e;border-radius:2px;padding:0 .4em;margin-right:auto}#who:empty{display:none}.row.mate{box-shadow:inset 0 0 0 2px var(--ink)}#mapC .mine{fill:#ffe500;stroke:#0b0c0e;stroke-width:2.6}#mapC .mate{stroke:#fff;stroke-width:2.2}
-#menu h1{font-size:4.2em}#menu .venue{margin-bottom:.8em}#menu .list button{min-height:1.95em;padding-top:0;padding-bottom:0}#menu .list button.go{min-height:2.5em}#menu .list u{padding-top:.1em;padding-bottom:.1em}#menu .gapb{height:.35em}
+#menu h1{font-size:4em}#menu .venue{margin-bottom:.6em}#menu .list button{min-height:1.84em;padding-top:0;padding-bottom:0}#menu .list button.go{min-height:2.3em}#menu .list u{padding-top:.1em;padding-bottom:.1em}#menu .gapb{height:.35em}
 #menuN{min-height:0;margin:0 0 .8em;color:var(--yellow)}#menuN:empty{display:none}
 @media(max-width:760px){.panel,.panel.wide{left:1.2em;right:1.2em;width:auto}#shade{background:#060708a6!important}#keys{left:1.4em;flex-wrap:wrap;gap:.8em}#map{width:8.5em;height:6em}#dash{width:12em;height:12em}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
