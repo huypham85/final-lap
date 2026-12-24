@@ -13,12 +13,11 @@ const stop = (a, b) => { for (const c of [a, b]) { c.ctl.brake = 1; c.ctl.thrott
 test('running into the car ahead is the fault of the one behind', () => { const { a, b, q, fia } = crash(t => [t * 45, 0], t => [26 + t * 30, 0], { after: stop }); assert.equal(q.by, a); assert.equal(q.of, b); assert.equal(q.verdict, 'pen'); assert.match(q.why, /collision/); assert(q.pen >= 5); assert.equal(a.pen, q.pen); assert.equal(b.pen, 0); assert.deepEqual(fia.map(e => e.stage), ['noted', 'done']); });
 test('swerving into a car alongside is the fault of the one who moved', () => { const { b, q } = crash(t => [t * 50, 2.4], t => [.5 + t * 50, t < 1 ? -2 : -2 + (t - 1) * 5], { after: stop }); assert.equal(q.by, b); });
 test('cutting across the nose of a faster car is the fault of the one in front', () => { const { b, q } = crash(t => [t * 56, 2.5], t => [17 + t * 46, t < .9 ? -1.5 : Math.min(2.5, -1.5 + (t - .9) * 7)], { after: stop }); assert.equal(q.by, b); assert.match(q.why, /Moving across/); });
-// a place where the racing line crosses the road
-const cross = (() => { for (let s = 300; s < T.length - 900; s += 10) if (Math.abs(T.lineAt(s + 40) - T.lineAt(s)) > 4 && !T.zone[Math.floor(s / T.ds)]) return s; })();
-test('following the racing line is no excuse for driving into a car alongside, wherever that car is', () => {
-  const q0 = Math.sign(T.lineAt(cross + 40) - T.lineAt(cross)), old = FAR; FAR = cross - 60; try { for (const back of [0, 3.2]) { const hold = q0 * 1.5, { a, b, q } = crash(t => [t * 30 - back, hold], t => { const s = t * 30, l = T.lineAt(cross - 60 + s); return [s, q0 * Math.min(l * q0, hold * q0 - (s < 70 ? 2.6 : 0))]; }, { after: stop }); assert(q || a.pen === 0); assert.equal(a.pen, 0); assert.equal(a.warned || 0, 0); if (q) assert.notEqual(q.by, a); } } finally { FAR = old; }
+// a place where the racing line crosses the road from one side to the other
+const cross = (() => { for (let s = 300; s < T.length - 900; s += 10) if (Math.abs(T.lineAt(s + 60) - T.lineAt(s)) > 7 && !T.zone[Math.floor(s / T.ds)]) return s; })();
+test('a rival who follows the racing line into a car that keeps its lane is to blame, level or half alongside', () => {
+  const l0 = T.lineAt(cross), q0 = Math.sign(T.lineAt(cross + 60) - l0), old = FAR; FAR = cross; try { for (const back of [.4, 3.7]) { const { a, b, q } = crash(t => [t * 36 - back, l0 + q0 * 5], t => [t * 36, T.lineAt(cross + t * 36)], { after: stop }); assert(q, `no case at ${back}`); assert.equal(q.by, b); assert.equal(a.pen, 0); assert(b.pen > 0 || b.warned > 0); } } finally { FAR = old; }
 });
-test('a rival who swerves is to blame even when the other car is only half alongside', () => { const { a, b, q } = crash(t => [t * 50, 2.4], t => [3.9 + t * 50, t < 1 ? -1.6 : -1.6 + (t - 1) * 4], { after: stop }); assert.equal(q.by, b); assert.equal(a.pen, 0); });
 test('two cars that drift together evenly: racing incident', () => { const { a, b, q } = crash(t => [t * 50, 4 - t * 4], t => [.3 + t * 50, -4 + t * 4], { after: stop }); assert.equal(a.pen + b.pen, 0); if (q) assert.equal(q.note, 'Racing incident'); });
 test('a light touch is nobody\'s business', () => { const { fia } = crash(t => [t * 41.6, 0], t => [16 + t * 40, 0], { sec: 26 }); assert.equal(fia.length, 0); });
 test('taking a place by contact costs 5 s, and handing it back settles it', () => {
