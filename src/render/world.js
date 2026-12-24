@@ -146,5 +146,5 @@ export function makeWorld(T, renderer) {
   const es = new THREE.Scene(); es.background = new THREE.Color(.018, .021, .026); const bar = (a, z, w, l, k) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, l), new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k * 1.05, k * 1.13), side: THREE.DoubleSide })); o.position.set(Math.cos(a) * 11, Math.sin(a) * 11, z); o.lookAt(0, 0, 0); es.add(o); };
   for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; bar(a, i % 2 ? 7 : -7, 2.6, 1.1, 15); bar(a + .3, 0, 1, 20, .12); } for (const z of [15, -15]) { const o = new THREE.Mesh(new THREE.CircleGeometry(9, 32), new THREE.MeshBasicMaterial({ color: 0x24282e, side: THREE.DoubleSide })); o.position.z = z; es.add(o); }
   const pm = new THREE.PMREMGenerator(renderer), envTex = pm.fromScene(es, .012).texture; scene.environment = envTex; scene.environmentIntensity = .35;
-  return { scene, refl, road, ground, U, lights, lampOf, glow, sky, key, envTex, beamU, HN, pit, noRefl: [...GS.hide, shell, pan, fp, HN.poles] };
+  return { scene, refl, road, ground, U, lights, lampOf, glow, sky, key, envTex, beamU, HN, pit, crowd: GS.crowd, noRefl: [...GS.hide, shell, pan, fp, HN.poles] };
 }

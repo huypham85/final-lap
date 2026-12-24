@@ -4,3 +4,4 @@ dist/
 vong-cuoi.html
 .DS_Store
 .vercel
+__pycache__/

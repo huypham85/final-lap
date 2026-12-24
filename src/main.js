@@ -155,6 +155,7 @@ async function boot() {
     const mode = state === 'menu' ? 'menu' : rep ? 'show' : me.done ? 'tv' : ['chase', 'pod', 'tv'][cfg.cam], fi = me ? P.findIndex(p => p.id === me.id) : 0, foc = P[fi]; let oth = null, od = 1e9; for (const p of P) if (p !== foc) { const d = Math.hypot(p.x - foc.x, p.y - foc.y); if (d < od) { od = d; oth = p; } }
     const g = camera(foc, oth, dt, mode, I.back && state === 'race' && !rep && !paused);
     if (mode === 'menu' && innerWidth / innerHeight > 1.15) cam.setViewOffset(innerWidth, innerHeight, -innerWidth * .17, 0, innerWidth, innerHeight); else if (cam.view?.enabled) cam.clearViewOffset();
+    W.crowd.userData.watch([...P].sort((a, b) => Math.hypot(a.x - cam.position.x, a.y + cam.position.z) - Math.hypot(b.x - cam.position.x, b.y + cam.position.z)));
     { W.pit.update(P.filter(p => p.bx >= 0).map(p => ({ t: p.bx, sv: p.sv, from: p.tf, to: p.tt })), paused ? 0 : dt, cam.position, sky.wet); }
     P.forEach((p, i) => { fitTyres(p.model, p.ty); p.on = poseCar(p.model, { x: p.x, y: p.y, h: p.h, steer: p.st, spin: p.sp, pitch: p.p, roll: p.r, heave: p.hv, v: p.v, sv: p.sv }, clock + i * .13, sky.wet, W.lampOf(p.s), mode === 'menu' ? clock * .035 : -(p.s - T.startS) / LAMP_GAP * Math.PI / 4); if (!paused && mode !== 'menu') throwSpray(p, dt, i === fi, p.on, sky.wet); const cd = Math.hypot(p.x - cam.position.x, p.y + cam.position.z); for (const m of p.model.userData.fine) m.visible = cd < 30; });
     // the road shader lights and shades the five cars nearest the camera
