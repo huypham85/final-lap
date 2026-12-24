@@ -172,6 +172,7 @@ async function boot() {
       if (e.k === 'sky' && state === 'race' && !done()) tell(e.up ? 'Rain is starting' : 'Rain is easing', '', 3000);
       if (e.k === 'finish' && ui.screen === 'result') ui.result(race);
       if (e.k === 'fia') { if (ui.screen === 'result') ui.result(race); else if (state === 'race') players.forEach(q => { if (q.hud.fia(race, e, q.car)) audio.blip(e.stage === 'noted' ? 620 : e.q.verdict === 'pen' && e.q.by === q.car ? 300 : 780, .16, .08, 'square'); }); }
+      if (e.k === 'pen' && state === 'race') for (const q of players) if (q.car !== e.c) q.hud.pen(e);
       if (!p) continue;
       if (e.k === 'bad') { msg('Track limits: this lap will not count', 'warn', 3200); audio.blip(330, .12, .08, 'square'); }
       if (e.k === 'lap' && race.q) { const b0 = record(); if (!e.bad && (!b0 || e.t < b0)) { cfg.best = { ...cfg.best, [T.venue.id]: { ...cfg.best[T.venue.id], [race.weather]: e.t } }; save(); } msg(e.bad ? 'Lap time deleted' : `P${race.order().indexOf(c) + 1}  ${fmt(e.t)}`, e.bad ? 'warn' : e.fastest ? 'good' : '', 3600); if (c.done) doneT = clock; continue; }

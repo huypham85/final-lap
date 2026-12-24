@@ -13,7 +13,7 @@ test('the plan stops for the right tyre when the road changes, and stays out for
 });
 test('five dry laps: everyone stops, keeps the limit, changes compound and finishes', () => {
   const R = makeRace(T, { laps: 5, weather: 'dry', cars: [...fieldSkills(.84, 7), .84].map((skill, i) => ({ team: i, skill, box: i })) }); let vmax = 0, hard = 0; const stops = [];
-  run(R, 760, ev => { for (const e of ev) { if (e.k === 'go4') stops.push(e.t); if (e.k === 'hit' && e.p > .5 && e.c.pit.on) hard++; assert.notEqual(e.k, 'pen'); } for (const c of R.cars) if (c.limit && T.rel(c.s) > T.pit.lim0 + 12) vmax = Math.max(vmax, c.speed); });
+  run(R, 760, ev => { for (const e of ev) { if (e.k === 'go4') stops.push(e.t); if (e.k === 'hit' && e.p > .5 && e.c.pit.on) hard++; assert(e.k !== 'pen' || e.why === 'Track limits', e.why); } for (const c of R.cars) if (c.limit && T.rel(c.s) > T.pit.lim0 + 12) vmax = Math.max(vmax, c.speed); });
   console.log({ stops: stops.map(t => +t.toFixed(1)), vmax: +(vmax * 3.6).toFixed(1), hard }); assert(R.cars.every(c => c.done && c.stops >= 1 && c.used.length >= 2)); assert(vmax * 3.6 < 84); assert(stops.every(t => t >= 2 && t < 14)); assert(hard < 3);
 });
 test('a player who asks for a stop is driven in, gets the chosen tyre and the wheel back', () => {

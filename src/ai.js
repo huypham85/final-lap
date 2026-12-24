@@ -12,6 +12,13 @@ export function makeDriver(T, skill) {
   const steerTo = (c, x, y, v) => {
     const dx = x - c.x, dy = y - c.y, ch = Math.cos(c.h), sh = Math.sin(c.h), ly = -dx * sh + dy * ch, L2 = dx * dx + dy * dy;
     const beta = v > 5 ? Math.atan2(c.v, Math.max(c.u, 1)) : 0, k = 2 * (ly * Math.cos(beta) - (dx * ch + dy * sh) * Math.sin(beta)) / L2, a = k * v * v / (maxLatAcc(v) * T.grip * c.tg); c.ctl.steer = clamp(a / .97, -1, 1); return a; };
+  // now and then a driver asks too much of the car and runs wide out of a corner; some do it more often than others, and after three warnings they take care
+  const loose = .006 + .028 * Math.random() ** 2, curve = s => T.lineK[Math.floor(mod(s, T.length) / T.ds) % T.n]; let slip = null, bent = false;
+  function runWide(c, v, beside) {
+    const k = curve(c.s), end = Math.abs(k) > .007 && Math.abs(curve(c.s + 26)) < .0045, q = -Math.sign(k);
+    if (end && !bent && !slip && c.errs && !c.pit.want && c.dist > T.length * .4 && !c.hold && !c.caution && !beside(q) && T.edge(c.s + 30, q) > 9 && T.edge(c.s + 60, q) > 9 && Math.random() < loose * (1.7 - skill) * (1 + .4 * T.wet) * (near ? 1.4 : 1) * (c.strikes > 2 ? .4 : 1)) slip = { s: c.s, q, L: 45 + v * 1.1 };
+    bent = end; if (slip && (mod(c.s - slip.s, T.length) > slip.L || beside(slip.q))) slip = null;
+  }
   // Through the pit lane: in off the last corner, down to the limit, into the box, out again.
   const sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, G = T.pit;
   function pitDrive(c, others) {
@@ -20,20 +27,24 @@ export function makeDriver(T, skill) {
     const Ld = 4.5 + v * .4, q = T.at(c.s + Ld, path(r + Ld)); steerTo(c, q.x, q.y, v);
     let vt = Math.min(r > G.lim1 ? 60 : Math.sqrt(21.7 ** 2 + 2 * 8 * T.grip * c.tg * Math.max(0, G.lim0 - 4 - r)), r < G.a || r > G.b ? pace(c, c.s + v * .07) : 99);
     if (stop) vt = Math.min(vt, r > b - .15 ? 0 : Math.sqrt(2 * 4.2 * (b - r)));
-    for (const o of others) { if (o.gone) continue; const gap = T.rel(o.s) - r, lat = Math.abs(o.d - c.d); const joins = o.d > 12 && o.d < 17.8 && o.speed > .5 && c.d > 11 && c.d < 15 && gap > 4; if (gap > 2 && gap < 60 && lat < (joins ? 4.4 : 2.1) && (r > G.a || gap < 25)) vt = Math.min(vt, Math.sqrt(o.speed * o.speed + 2 * 5 * Math.max(0, gap - 7.5))); }
+    for (const o of others) { if (o.gone) continue; const gap = T.rel(o.s) - r, lat = Math.abs(o.d - c.d); const joins = o.d > 12 && o.d < 17.8 && o.speed > .5 && c.d > 11 && c.d < 15 && gap > 4;
+      if (gap > 0 && gap < 9 && lat < 5 && o.pit?.on && o.speed > 3 && o.d < 17.5 && c.d < 17.5) vt = Math.min(vt, o.speed * .85); // two go in side by side: the one behind drops back, single file from here
+      if (gap > 2 && gap < 60 && lat < (joins ? 4.4 : 2.1) && (r > G.a || gap < 25)) vt = Math.min(vt, Math.sqrt(o.speed * o.speed + 2 * 5 * Math.max(0, gap - 7.5))); }
     const e = vt - v; c.ctl.throttle = e > -.2 ? clamp(.2 + e * .35, 0, r > G.lim1 ? .9 : .6) : 0; c.ctl.brake = e < -.4 || vt === 0 ? clamp(-e * .22 + (vt === 0 ? .2 : 0), 0, 1) : 0; c.ctl.boost = false;
-    c.stuck = 0; off = clamp(c.d, -5, 5.4) - T.lineAt(c.s); want = off;
+    c.stuck = 0; slip = null; off = clamp(c.d, -5, 5.4) - T.lineAt(c.s); want = off;
   }
   return function drive(c, others, dt) {
     if (c.pit?.on) return pitDrive(c, others);
-    const v = Math.max(c.speed || 0, 1), base = T.lineAt(c.s); let follow = 99, side = 0;
+    const v = Math.max(c.speed || 0, 1), base = T.lineAt(c.s); let follow = 99, lo = -9, hi = 9, tight = false;
     let bend = 0; for (let j = 0; j < v; j += 8) bend = Math.max(bend, Math.abs(T.lineK[Math.floor(mod(c.s + j, T.length) / T.ds) % T.n])); const straight = bend < .0045; let open = 0; if (straight) for (; open < 400; open += 25) if (Math.abs(T.lineK[Math.floor(mod(c.s + open, T.length) / T.ds) % T.n]) > .006) break;
     const around = []; near = false;
     for (const o of others) {
       if (o.gone) continue; let gap = o.s - c.s; if (gap > T.length / 2) gap -= T.length; else if (gap < -T.length / 2) gap += T.length; if (gap < -16 || gap > 100) continue;
-      const clos = v - (o.speed || 0), lat = o.d - c.d; if (!c.hold || c.hold.pass || o.speed < 6 || Math.abs(gap) < 6.8) around.push({ gap, clos, d: o.d, lat }); if (gap > 2 ? gap < 95 && Math.abs(lat) < 4 : gap < 0) near = true;
-      if (gap > 3 && Math.abs(lat) < 2.25) { const room = Math.max(0, gap - 5.8); follow = Math.min(follow, Math.sqrt(o.speed * o.speed + 2 * (9 + .0024 * v * v) * T.grip * room) + (room > 2 ? .6 : -1.2)); }
-      if (Math.abs(gap) < 6 && Math.abs(lat) < 2.4) side += (lat > 0 ? -1 : 1) * (2.4 - Math.abs(lat));
+      const clos = v - (o.speed || 0), lat = o.d - c.d, drift = clamp((o.vy * T.TX[o.i] - o.vx * T.TY[o.i]) || 0, -5, 5), next = lat + drift * .45 - (c.vy * T.TX[c.i] - c.vx * T.TY[c.i]) * .2; if (!c.hold || c.hold.pass || o.speed < 6 || Math.abs(gap) < 6.8) around.push({ gap, clos, d: o.d, lat }); if (gap > 2 ? gap < 95 && Math.abs(lat) < 4 : gap < 0) near = true;
+      if (gap > 3 && (Math.abs(lat) < 2.25)) { const room = Math.max(0, gap - (bend > .006 ? 6.6 : 6)); follow = Math.min(follow, Math.sqrt(o.speed * o.speed + 2 * (bend > .006 ? .7 : 1) * (9 + .0024 * v * v) * T.grip * room) + (room > 2 ? .4 : -1.5)); }
+      // side by side: leave the other car its width of road, and when there is no room for both, the one behind lifts
+      if (Math.abs(gap) < 7.5 && !c.done) { const r = lat > 0, w = clamp(o.d + drift * .45, -5.6, 5.6); tight = true; if (r) hi = Math.min(hi, w - 2.55); else lo = Math.max(lo, w + 2.55);
+        if (gap > 2 && (Math.abs(next) < 1.9 && Math.abs(lat) < 2.4 || (r ? hi < -5.4 : lo > 5.4))) follow = Math.min(follow, Math.max(6, o.speed - 1.5 - gap * .15)); }
     }
     if (++tick % 24 === 0) {
       let best = 1e9, pick = base; const here = clamp(base + off, -5.6, 5.6);
@@ -50,11 +61,15 @@ export function makeDriver(T, skill) {
       want = pick - base; passing = Math.abs(want) > 1.2;
     }
     off += clamp(want - off, -4.2 * dt, 4.2 * dt);
-    const Ld = 7 + v * .42, q = T.at(c.s + Ld, clamp(T.lineAt(c.s + Ld) + off + side * .5, -HALF_WIDTH + .9, HALF_WIDTH - .9));
+    runWide(c, v, q => around.some(a => Math.abs(a.gap) < 14 && a.lat * q > -1));
+    const Ld = 7 + v * .42; let to = clamp(T.lineAt(c.s + Ld) + off, -HALF_WIDTH + .9, HALF_WIDTH - .9);
+    if (lo > hi) lo = hi = (lo + hi) / 2; to = clamp(clamp(to, lo, hi), -HALF_WIDTH + .9, HALF_WIDTH - .9);
+    if (slip) { const f = mod(c.s + Ld - slip.s, T.length) / slip.L, w = sm(.05, .5, f) * (1 - sm(.85, 1.3, f)); to += (slip.q * Math.min(8.3, T.edge(c.s + Ld, slip.q) - 1.35) - to) * w; }
+    const q = T.at(c.s + Ld, to);
     const x = steerTo(c, q.x, q.y, v);
     // behind the safety car: keep to the set speed and a steady gap to the car in front
     if (c.hold) { follow = Math.min(follow, c.hold.v); const a = c.hold.ahead; if (a && !c.hold.pass) follow = Math.min(follow, Math.max(0, a.speed + (c.hold.gap - (a.sc ? 13 + v * .3 : 9 + v * .22)) * .35)); }
-    const vt = Math.min(pace(c, c.s + v * .07) * (passing ? 1.04 : 1) * (1 - Math.min(.05, Math.abs(off) * .007)), follow), e = vt - v, use = clamp(1.25 - Math.abs(x), .15, 1);
+    const vt = Math.min(pace(c, c.s + v * .07) * (passing ? 1.06 : 1) * (1 - Math.min(tight && !straight ? .06 : .05, Math.abs(off) * (tight && !straight ? .01 : .007))), follow), e = vt - v, use = clamp(1.25 - Math.abs(x), .15, 1);
     c.ctl.throttle = e > -.3 ? clamp(.25 + e * .5, 0, 1) * use : 0;
     c.ctl.brake = e < -.6 ? clamp(-e * .22, 0, 1) : 0;
     c.ctl.boost = !c.hold && straight && e > 1 && (near ? c.batt > .02 && open > 240 : c.batt > .75);

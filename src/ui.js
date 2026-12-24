@@ -123,7 +123,10 @@ export function makeUI(cfg, teams, act, input, audio) {
   // the stewards: every penalty is shown to everyone, the rest only to the drivers in it. Your own case goes first
   H.fia = (R, { stage, q }, me) => { const mine = q.a === me || q.b === me; if (!mine && (stage === 'noted' || q.verdict !== 'pen')) return false; const nm = c => c === me ? 'you' : carName(c), up = t => t[0].toUpperCase() + t.slice(1), pair = mine ? `You and ${nm(q.a === me ? q.b : q.a)}` : `${nm(q.a)} and ${nm(q.b)}`, what = q.why.replace('#', q.of ? nm(q.of) : '');
     const [kind, head, text] = stage === 'noted' ? ['ask', 'Under investigation', q.back && q.by === me ? `Give the place back to ${nm(q.of)} to avoid a penalty` : `${pair}: collision`] : q.verdict === 'none' ? ['', 'No further action', `${pair}: ${q.note[0].toLowerCase() + q.note.slice(1)}`] : [q.by === me ? 'bad' : 'pen', q.verdict === 'warn' ? `Warning for ${nm(q.by)}, next time ${R.q ? '3 grid places' : '+5 s'}` : `${penName(q)} for ${nm(q.by)}`, what];
-    const f = { kind, head: up(head), text: up(text), ms: mine ? 6000 : 4200, mine }; if (mine) { fiaQ = [...fiaQ.filter(x => x.mine), f]; fiaT = Math.min(fiaT, performance.now() + 1200); } else if (fiaQ.length < 2) fiaQ.push(f); return mine; };
+    const f = { kind, head: up(head), text: up(text), ms: mine ? 6000 : 4200, mine }; if (mine) { fiaQ = [...fiaQ.filter(x => x.mine || x.kind === 'pen'), f].sort((a, b) => b.mine - a.mine); fiaT = Math.min(fiaT, performance.now() + 1200); } else H.fined(f); return mine; };
+  // a penalty for somebody else: they wait their turn, and the oldest gives way when many come at once
+  H.fined = f => { fiaQ.push({ kind: 'pen', ms: 4200, mine: false, ...f }); if (fiaQ.length > 4) { const i = fiaQ.findIndex(x => !x.mine); if (i >= 0) fiaQ.splice(i, 1); } };
+  H.pen = e => H.fined({ head: `+${e.t} s for ${carName(e.c)}`, text: e.why });
   return H; }
   { const a = $('hud'), b = a.cloneNode(true); b.classList.add('two'); a.after(b); U.huds = [makeHud(a), makeHud(b)]; }
   U.initMap = T => U.huds.forEach(h => h.initMap(T)); U.initRace = (R, players) => { U.inQ = !!R.q; players.forEach((p, i) => U.huds[i].initRace(R, p.car, p.dev)); };

@@ -28,3 +28,7 @@ test('an overheated tyre wears faster, a working one does not', () => {
   // the same slide on a cool and an overheated set
   const slide = heat => { const R = start(), c = R.cars[0]; c.tyre.heat.fill(heat); P.placeCar(c, T, FAR, 0, 50); c.ps = c.s; c.vx += T.TY[c.i] * 8; c.vy -= T.TX[c.i] * 8; for (let i = 0; i < 20; i++) R.step(DT); return c.tyre.wear.reduce((x, y) => x + y); }; assert(slide(2.5) > slide(1) * 1.3);
 });
+test('rivals run wide now and then too, get the same penalties, and recover by themselves', () => {
+  const real = Math.random, run = dice => { Math.random = () => dice; try { const R = makeRace(T, { laps: 2, weather: 'dry', tyre: 'M', luck: 0, cars: [{ team: 0, skill: .85, box: 0 }] }), c = R.cars[0], ev = []; for (let i = 0; i < 300 / DT && !c.done; i++) { R.step(DT); ev.push(...R.events.splice(0)); } return { c, ev }; } finally { Math.random = real; } };
+  const bad = run(.001), good = run(.9); assert(bad.c.done && good.c.done); assert.equal(good.c.strikes, 0); assert(bad.c.strikes > 3, String(bad.c.strikes)); assert(bad.ev.some(e => e.k === 'pen' && e.why === 'Track limits')); assert.equal(bad.c.pen, 5 * (bad.c.strikes - 3)); assert(bad.c.total - bad.c.pen < good.c.total + 25);
+});
