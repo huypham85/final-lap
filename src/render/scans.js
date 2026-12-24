@@ -22,7 +22,7 @@ export function makeTrees(list, lamps, fog) {
     void main(){vec3 b=vec3(iA.x,-.12,iA.y);vec2 d=normalize(cameraPosition.xz-b.xz);R=vec3(d.y,0.,-d.x);D=vec3(d.x,0.,d.y);
       float a=mod(atan(d.x,d.y)-iA.w,6.28318)/6.28318*${VIEWS}.;v0=floor(a);f=a-v0;q=vec2(position.x*.5+.5,position.y);kind=iB.z;tint=iC;lp=vec3(iB.x,13.,iB.y);
       float sway=(sin(t*.9+iB.w)*.6+sin(t*2.3+iB.w*2.)*.4)*.012*q.y*q.y*iA.z;
-      wp=b+R*(position.x*iA.z*.5+sway)+vec3(0.,position.y*iA.z,0.);vec4 mvPosition=viewMatrix*modelMatrix*vec4(wp,1.);gl_Position=projectionMatrix*mvPosition;
+      wp=b+R*(position.x*iA.z*.5+sway)+vec3(0.,position.y*iA.z,0.);vec4 mvPosition=viewMatrix*modelMatrix*vec4(wp,1.);gl_Position=projectionMatrix*mvPosition;if(distance(cameraPosition.xz,b.xz)>(modelMatrix[1][1]<0.?140.:620.))gl_Position=vec4(2.,2.,2.,1.);
       #include <fog_vertex>
     }`,
     fragmentShader: `uniform sampler2D map,nm;uniform float wet;varying vec2 q;varying vec3 wp,R,D,tint,lp;varying float v0,f,kind;

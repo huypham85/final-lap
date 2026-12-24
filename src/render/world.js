@@ -38,10 +38,10 @@ export function makeWorld(T, renderer) {
     float ring(vec2 p,float t){vec2 i=floor(p);vec2 f=fract(p)-.5;float r=h2(i+floor(t+h2(i)));vec2 o=vec2(r-.5,fract(r*17.)-.5)*.5;float a=fract(t+h2(i));float d=length(f-o);return sin((d-a*.45)*60.)*smoothstep(.09,.0,abs(d-a*.45))*(1.-a);}
     void main(){
       float d=vA.x,s=vA.y,ad=abs(d),lamp=vA.w;vec2 w=vP.xz;vec3 V=cameraPosition-vP;float dist=length(V);V/=dist;float det=exp(-dist*.03);
-      float big=fbm(w*.16),mid=fbm(w*.9),fine=mix(.5,n2(w*38.),det);
+      float big=fbm(w*.16),mid=fbm(w*.9);
       float road=1.-smoothstep(${HALF_WIDTH.toFixed(2)}-.03,${HALF_WIDTH.toFixed(2)}+.03,ad),kerb=(1.-road)*(1.-smoothstep(${(HALF_WIDTH + KERB).toFixed(2)}-.04,${(HALF_WIDTH + KERB).toFixed(2)}+.04,ad)),grass=1.-road-kerb;
       float px=length(fwidth(w));float near=smoothstep(.05,.006,px);
-      vec3 r1=texture2D(tRoad,w*.5).rgb,r2=texture2D(tRoad,mat2(.8,.6,-.6,.8)*w*.173).rgb;float agg=clamp(r1.r+(r2.r-.5)*.45,0.,1.);vec2 nn=(r1.gb-.5)*2.+(r2.gb-.5);float ag2=n2(w*21.);
+      vec3 r1=texture2D(tRoad,w*.5).rgb,r2=texture2D(tRoad,mat2(.8,.6,-.6,.8)*w*.173).rgb;float agg=clamp(r1.r+(r2.r-.5)*.45,0.,1.);vec2 nn=(r1.gb-.5)*2.+(r2.gb-.5);float ag2=r2.r,fine=r1.r;
       vec3 asphalt=vec3(.05,.0515,.054)*(.8+.34*(mid-.5)+1.5*(agg-.5)+.12*(ag2-.5));asphalt*=1.+dot(nn,normalize(V.xz+1e-4))*mix(1.1,.5,uWet);
       float lane=smoothstep(.035,.008,abs(abs(d)-2.15+.05*n2(vec2(s*.12,2.))));asphalt*=1.-.42*lane;   // paving joints
       float patchy=step(.86,h2(vec2(floor(s/23.),floor((d+6.5)/4.3))));asphalt*=1.-.2*patchy;
@@ -65,7 +65,7 @@ export function makeWorld(T, renderer) {
       if(uLine>.5&&road>.5){float nd=mix(vB.z,vB.y,uWet);float l=smoothstep(.2,.12,abs(d-vB.x))*step(.35,fract(s/5.));vec3 lc=mix(vec3(.05,.8,.35),vec3(1.,.08,.04),smoothstep(.15,.75,nd));lc=mix(lc,vec3(1.,.6,.05),smoothstep(.1,.35,nd)*(1.-smoothstep(.5,.8,nd)));alb=mix(alb,lc*1.1,l*.75);}
       vec2 rp=vec2(n2(w*1.7+uTime*1.3)-.5,n2(w*1.7+31.-uTime*1.1)-.5)*.35;
       float rg=0.;if(dist<45.)rg=(ring(w*2.6,uTime*1.9)+ring(w*3.7+4.,uTime*2.3))*det*uRain;
-      vec2 tex=(vec2(n2(w*9.)-.5,n2(w*9.+50.)-.5)*.9+nn*1.5)*(1.-pool);
+      vec2 tex=((r2.gb-.5)*1.2+nn*1.5)*(1.-pool);
       vec2 off=vec2(.5,1.15)*(rp*mix(.35,1.,uRain)+tex+rg*.8)*.011*(.35+4./(dist+3.));
       vec2 uv=gl_FragCoord.xy/uRes;float spread=mix(.085,.034,pool)*mix(1.,2.2,grass*(1.-st))*(.4+7./(dist+6.));
       vec3 rf=vec3(0.);float tws=0.;float j=h2(gl_FragCoord.xy+fract(uTime)*61.)-.5;

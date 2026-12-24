@@ -32,7 +32,7 @@ npm install
 npm run build
 ```
 
-Then open `dist/index.html`. The whole game is that one file, a little under 1 MB, and it works offline.
+Then open `dist/index.html`. The whole game is that one file, about 3 MB, and it works offline.
 
 ## Controls
 
@@ -61,7 +61,7 @@ Connect the controller by Bluetooth or cable, then press any button on it so the
 | `src/audio.js` | Engine, tyre and rain sounds, all synthesised |
 | `src/ui.js`, `src/input.js` | Menus, race display, keyboard and gamepad |
 
-The car models and textures are generated in code, so there are no asset files to download.
+The cars, buildings and liveries are generated in code. The road, grass, concrete and trees come from scans, listed in [`src/tex/SOURCES.md`](src/tex/SOURCES.md) and packed into the built file.
 
 `npm test` runs the simulation without graphics. It checks that the AI laps cleanly in every weather, that a slow-reacting player can finish a lap, and that no building stands on the road.
 
@@ -75,6 +75,6 @@ The code is under the [MIT License](LICENSE). It does not cover the map data, th
 
 ## Credits
 
-Circuit and city map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [ODbL](https://opendatacommons.org/licenses/odbl/). The typeface is Titillium Web, under the SIL Open Font License.
+Circuit and city map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [ODbL](https://opendatacommons.org/licenses/odbl/). Scanned surfaces and trees are from [Poly Haven](https://polyhaven.com), under CC0. The typeface is Titillium Web, under the SIL Open Font License.
 
 This is a fan project. It is not affiliated with or endorsed by Formula 1, the FIA, the Hanoi Circuit or any team. Team names belong to their owners.
