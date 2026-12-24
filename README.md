@@ -15,7 +15,7 @@ Hanoi built this circuit for a 2020 Formula 1 race that was cancelled. I'm an F1
 - Two players on one screen: one on the keyboard, one on a gamepad, driving for the same team or for two different ones
 - 1 to 10 opponents, four difficulty levels, races from 1 to 20 laps, and free practice
 - Soft, medium, hard, intermediate and wet tyres that heat up and wear out. A dry race of 5 laps or more needs two different compounds
-- Sliding wears the tyres, and an overheated tyre wears faster. Its gauge gets a red outline
+- Worn tyres lose grip: about 4% at half tread, 27% with none left. Sliding wears them, and an overheated tyre wears faster. Its gauge gets a red outline
 - Track limits: three warnings for putting all four wheels over the white line, then 5 seconds each time. You can turn this off in the menu
 - Pit stops: drive into the lane at 80 km/h, stop at your team's garage and a 16-person crew changes all four wheels
 - Tyre slip, downforce, slipstream and a battery boost, simulated 240 times a second

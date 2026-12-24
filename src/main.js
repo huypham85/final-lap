@@ -2,7 +2,7 @@ import { scansReady } from './render/scans.js';
 import * as THREE from 'three';
 import { makeTrack, mod } from './track.js'; import { DT } from './physics.js'; import { makeRace, fieldSkills, LEVELS, WEATHER } from './race.js'; import { TEAMS } from './teams.js';
 import { makeWorld, LAMP_GAP } from './render/world.js'; import { makeCarModel, poseCar, fitTyres, warmTyres, setEnv, wheelScreen } from './render/car.js'; import { makeSpray, makeRain, makePost } from './render/fx.js';
-import { COMP } from './tyres.js'; import { canBrake, makeInput } from './input.js'; import { makeAudio } from './audio.js'; import { makeUI, fmt } from './ui.js';
+import { COMP, treadOf, wearGrip, worn } from './tyres.js'; import { canBrake, makeInput } from './input.js'; import { makeAudio } from './audio.js'; import { makeUI, fmt } from './ui.js';
 
 const DEF = { players: 1, team2: 1, dev1: 'kb', split: 'h', cam2: 0, team: 0, rivals: 10, level: 1, laps: 3, weather: 'heavy', tyre: 'auto', wear: 1, limits: 1, steerA: 1, tc: 1, abs: 1, brk: 1.2, bite: 2, brakeKey: 'KeyS', auto: 1, line: 0, sens: 3, rumble: 80, gfx: 'auto', fx: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1, volume: 70, cam: 0, hanoi: {} };
 const store = { get() { try { return JSON.parse(localStorage.getItem('vongcuoi') || '{}'); } catch { return {}; } }, set(v) { try { localStorage.setItem('vongcuoi', JSON.stringify(v)); } catch {} } };
@@ -48,6 +48,9 @@ async function boot() {
     players = race.cars.filter(c => c.human).map((car, i) => { car.who = two() ? i + 1 : 0; return { car, no: i + 1, dev: two() ? (i ? (cfg.dev1 === 'kb' ? 'pad' : 'kb') : cfg.dev1) : '', cam: i ? 'cam2' : 'cam', eye: newEye(), hud: ui.huds[i], told: -9, wrongMsg: 0 }; }); input.two = two(); camS = players[0].eye; setCars(); applyCfg(); acc = 0; fade = 1; ui.initRace(race, players); ui.pauseNote(''); ui.show('race'); input.poll(.016, 0); if (race.rule) tell('Dry race: fit two different tyre compounds', '', 5000); }
   // pit wall radio: one call a lap, when a stop now is the quickest way home
   const padD = p => (p.dev || input.device) === 'pad' ? 'D-pad ↑' : 'F'; function radio(pl) { const c = pl.car, p = c.pit; if (free || c.done || p.on || p.want || c.lapT.length === pl.told || c.dist < 0) return; const r = T.rel(c.s); if (r > -2600 && r < -500 && Math.floor(clock * 2) !== pl.n) { pl.n = Math.floor(clock * 2); const a = race.advise(c); if (a.stop === 0) { pl.told = c.lapT.length; pl.hud.msg(`Pit this lap for ${COMP[a.to].name}s? Press ${padD(pl)}`, 'call', 5200); audio.blip(620, .12, .07); } } }
+
+  // the engineer calls out worn tyres twice a set, with what they cost
+  function tyreCall(pl) { const c = pl.car, y = c.tyre, left = treadOf(y); if (!cfg.wear || c.done || c.pit.on) return; const n = left <= 0 ? 2 : left < .3 ? 1 : 0; if (n <= (y.told || 0)) return; y.told = n; const loss = Math.round((1 - wearGrip(worn(y))) * 100); pl.hud.msg(n > 1 ? `Tyres are gone: ${loss}% less grip${c.pit.want ? '' : `. Pit: ${padD(pl)}`}` : `Tyres are worn: ${loss}% less grip`, 'warn', 4500); audio.blip(n > 1 ? 260 : 330, .16, .08, 'square'); }
 
   // --- pose: what the renderer needs, same shape live and in replay
   const snap = c => ({ x: c.x, y: c.y, h: c.h, vx: c.vx, vy: c.vy, st: c.steer, sp: [...c.spinA], p: c.body.p, r: c.body.r, hv: c.body.h, v: c.speed, rpm: c.rpm, thr: c.throttle, brk: c.brake, s: c.s, d: c.d, wat: Math.max(c.waterAt[2], c.waterAt[3]), slip: Math.max(...c.slip), rough: c.surf.filter(k => k === 1).length * .25 + c.surf.filter(k => k === 2).length * .16, ax: c.ax, ay: c.ay, id: c.id, model: c.model, ty: c.tyre.k, sv: c.svc ? clamp(c.svc.t / c.svc.dur, .001, .999) : 0, tf: c.svc ? c.svc.from : c.tyre.k, tt: c.svc && c.svc.k ? c.tyre.k : c.pit.to || c.tyre.k, bx: c.pit.on && !c.pit.served && c.pit.to && T.pit.boxAt(c.box) - T.rel(c.s) < 175 && !race.queue(c) || c.svc ? c.box : -1 });
@@ -152,7 +155,7 @@ async function boot() {
     else if (!paused) {
       clock += dt; acc += dt;
       while (acc >= DT) { acc -= DT; const last = acc < DT; if (last) race.cars.forEach(c => { c.prev = snap(c); }); race.step(DT); race.cars.forEach(c => { springs(c, DT); if (last) c.cur = snap(c); }); }
-      handle(race.events.splice(0)); if (state === 'race') players.forEach(radio);
+      handle(race.events.splice(0)); if (state === 'race') { players.forEach(radio); players.forEach(tyreCall); }
     }
     let P = race.cars.map(c => c.cur ? mix(c.prev || c.cur, c.cur, clamp(acc / DT, 0, 1)) : snap(c));
     if (state === 'race' && !paused && !rep && race.phase === 'race' && !free) { if (!rec.length || clock - rec[rec.length - 1].t > .03) rec.push({ t: clock, P, sky: race.sky }); while (rec[0].t < clock - 40) rec.shift(); }

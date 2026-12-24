@@ -16,7 +16,9 @@ export function gripOf(k, wet) {
   return 1 - .19 * (1 - ease(0, .85, wet));
 }
 export const AQUA = { S: 1.4, M: 1.4, H: 1.4, I: 1.15, W: 1 };                       // how much standing water matters
-export const wearGrip = w => Math.max(.68, 1 - .045 * w - .36 * Math.max(0, w - .8) ** 1.5);
+// tread left, 1 new .. 0 down to the canvas. Half worn costs 4% of the grip, a quarter left 12%, none left 27%, and it goes on from there
+export const DEAD = 1.25, treadOf = t => clamp(1 - worn(t) / DEAD, 0, 1);
+export const wearGrip = w => { const u = w / DEAD; return Math.max(.55, 1 - .06 * u - .21 * (Math.max(0, u - .4) / .6) ** 2); };
 export const heatGrip = t => clamp(1 - .11 * Math.max(0, .7 - t) - .1 * Math.max(0, t - 1.5), .85, 1); // 1 = working temperature
 // past that point the rubber blisters: sliding on a hot tyre wears it up to 2.4 times as fast
 export const wearHeat = t => 1 + .8 * clamp(t - 1.5, 0, 1.75);
