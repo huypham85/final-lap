@@ -48,9 +48,11 @@ export function makeTrees(list, lamps, palms) {
 }
 
 // adds dirt, lamp falloff and joints to the flat barrier boards; uv.x repeats every 64 m
-export function weatherBoard(mat, wetU) {
-  mat.onBeforeCompile = sh => { sh.uniforms.cn = { value: SCAN.concrete }; sh.uniforms.bw = wetU;
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D cn;uniform float bw;').replace('#include <map_fragment>', `#include <map_fragment>
+export function weatherBoard(mat, wetU, picks) {
+  const pick = new THREE.DataTexture(new Uint8Array(picks), picks.length, 1, THREE.RedFormat); pick.needsUpdate = true;
+  mat.onBeforeCompile = sh => { sh.uniforms.cn = { value: SCAN.concrete }; sh.uniforms.bw = wetU; sh.uniforms.bp = { value: pick };
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D cn,bp;uniform float bw;').replace('#include <map_fragment>', `float bu=vMapUv.x*8.,bn=floor(bu),bk=floor(texture2D(bp,vec2((mod(bn,${picks.length}.)+.5)/${picks.length}.,.5)).r*255.+.5),br=step(5.5,bk);
+      vec2 bs=vec2(1./6.,.5);diffuseColor*=textureGrad(map,vec2(bk-br*6.+clamp(bu-bn,.003,.997),1.-br+clamp(vMapUv.y,.03,.97))*bs,dFdx(vec2(bu,vMapUv.y))*bs,dFdy(vec2(bu,vMapUv.y))*bs);
       vec2 bm=vec2(vMapUv.x*64.,vMapUv.y*.94);float g1=texture2D(cn,bm*.31).r,g2=texture2D(cn,bm*vec2(.09,.5)+.37).r,run=texture2D(cn,vec2(bm.x*.9,bm.y*.06)).r;
       float low=smoothstep(.55,0.,bm.y);diffuseColor.rgb*=.78+.44*(g1-.5)+.3*(g2-.5)+.22;diffuseColor.rgb*=1.-smoothstep(.55,.8,run)*.35*bw;
       vec3 mud=vec3(.055,.05,.044)*(.7+g1*.6);diffuseColor.rgb=mix(diffuseColor.rgb,mud,clamp(low*low*(.35+1.1*(g2-.2)),0.,.75));
