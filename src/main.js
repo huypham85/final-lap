@@ -2,11 +2,11 @@ import { scansReady } from './render/scans.js';
 import * as THREE from 'three';
 import { makeTrack, mod } from './track.js'; import { DT } from './physics.js'; import { makeRace, fieldSkills, LEVELS, WEATHER } from './race.js'; import { TEAMS } from './teams.js';
 import { makeWorld, LAMP_GAP } from './render/world.js'; import { makeCarModel, poseCar, fitTyres, setEnv, wheelScreen } from './render/car.js'; import { makeSpray, makeRain, makePost } from './render/fx.js';
-import { makeInput } from './input.js'; import { makeAudio } from './audio.js'; import { makeUI, fmt } from './ui.js';
+import { canBrake, makeInput } from './input.js'; import { makeAudio } from './audio.js'; import { makeUI, fmt } from './ui.js';
 
-const DEF = { team: 0, rivals: 10, level: 1, laps: 3, weather: 'heavy', steerA: 1, tc: 1, abs: 1, brk: 1.2, bite: 2, auto: 1, line: 0, sens: 3, rumble: 80, gfx: 'auto', fx: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1, volume: 70, cam: 0, hanoi: {} };
+const DEF = { team: 0, rivals: 10, level: 1, laps: 3, weather: 'heavy', steerA: 1, tc: 1, abs: 1, brk: 1.2, bite: 2, brakeKey: 'KeyS', auto: 1, line: 0, sens: 3, rumble: 80, gfx: 'auto', fx: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1, volume: 70, cam: 0, hanoi: {} };
 const store = { get() { try { return JSON.parse(localStorage.getItem('vongcuoi') || '{}'); } catch { return {}; } }, set(v) { try { localStorage.setItem('vongcuoi', JSON.stringify(v)); } catch {} } };
-const cfg = { ...DEF, ...store.get() }; if (!TEAMS[cfg.team]) cfg.team = 0; if (cfg.best || cfg.bests) { delete cfg.best; delete cfg.bests; } if (!WEATHER.some(w => w[1] === cfg.weather)) cfg.weather = 'heavy';
+const cfg = { ...DEF, ...store.get() }; if (!TEAMS[cfg.team]) cfg.team = 0; if (!canBrake(String(cfg.brakeKey))) cfg.brakeKey = DEF.brakeKey; if (cfg.best || cfg.bests) { delete cfg.best; delete cfg.bests; } if (!WEATHER.some(w => w[1] === cfg.weather)) cfg.weather = 'heavy';
 const save = () => store.set(cfg), clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 
 async function boot() {

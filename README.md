@@ -40,7 +40,7 @@ Then open `dist/index.html`. The whole game is that one file, about 3 MB, and it
 |---|---|---|
 | Steer | Left stick | ← → |
 | Throttle | RT | ↑ |
-| Brake, reverse | LT | ↓ |
+| Brake, reverse | LT | ↓ or S (change S in Settings) |
 | Boost | A | Space |
 | Gear up, gear down | RB, LB | E, Q |
 | Change camera | Y | C |

@@ -6,11 +6,15 @@ export const curve = (v, sens) => Math.sign(v) * Math.abs(v) ** (2.1 - sens * .2
 // brake pedal, bite 1..3: how much braking the first part of the trigger gives, and how fast the key gets there
 export const pedal = (v, bite) => v ** [1.25, .85, .55][bite - 1];
 const KEY = [5, 10, 20];
+// the player's own brake key: anything that is free. Space and Shift may move over from boost, which keeps the other one.
+const TAKEN = /^(Arrow.*|Key[WADCREQBP]|Escape|Tab|CapsLock|(Meta|Control|Alt|OS).*|F\d+|ContextMenu|)$/;
+export const canBrake = code => !TAKEN.test(code);
+export const keyName = code => { const m = code.match(/^(?:Key|Digit)(.)$/); if (m) return m[1]; const side = code.match(/^(.+)(Left|Right)$/); if (side && !code.startsWith('Bracket')) return side[2] + ' ' + side[1]; return { Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Backquote: '`' }[code] || code.replace(/([a-z])([A-Z0-9])/g, '$1 $2'); };
 export function makeInput(cfg) {
   const keys = new Set(), pressed = new Set(); let prev = [], kSteer = 0, kThr = 0, kBrk = 0, rep = 0, held = '';
-  const I = { device: 'kb', padName: '', connected: false, steer: 0, throttle: 0, brake: 0, boost: false, back: false, ev: new Set(), onLost: null, onFound: null, onDevice: null };
+  const I = { device: 'kb', padName: '', connected: false, steer: 0, throttle: 0, brake: 0, boost: false, back: false, ev: new Set(), capture: null, onLost: null, onFound: null, onDevice: null };
   const setDev = d => { if (I.device !== d) { I.device = d; I.onDevice?.(d); } };
-  addEventListener('keydown', e => { if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault(); if (!e.repeat || I.menu) pressed.add(e.code); keys.add(e.code); setDev('kb'); });
+  addEventListener('keydown', e => { if (I.capture) { e.preventDefault(); if (!e.repeat) I.capture(e.code); return; } if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault(); if (!e.repeat || I.menu) pressed.add(e.code); keys.add(e.code); setDev('kb'); });
   addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
   addEventListener('pointerdown', () => setDev('kb'));
   addEventListener('gamepadconnected', e => { I.connected = true; I.padName = e.gamepad.id; I.onFound?.(e.gamepad.id); });
@@ -22,8 +26,8 @@ export function makeInput(cfg) {
     if (P('Enter', 'Space')) ev.add('ok'); if (P('Escape')) { ev.add('cancel'); ev.add('pause'); } if (P('KeyP')) ev.add('pause'); if (P('KeyC')) ev.add('camera'); if (P('KeyR')) ev.add('reset'); if (P('KeyE')) ev.add('gup'); if (P('KeyQ')) ev.add('gdown'); pressed.clear();
     // keyboard: ease in, quicker back to centre, gentler at speed
     const ks = (K('ArrowLeft', 'KeyA') ? 1 : 0) - (K('ArrowRight', 'KeyD') ? 1 : 0), rate = ks === 0 || ks * kSteer < 0 ? 7 : 4.2 - 2.2 * clamp(speed / 80, 0, 1);
-    kSteer += clamp(ks - kSteer, -rate * dt, rate * dt); kThr += clamp((K('ArrowUp', 'KeyW') ? 1 : 0) - kThr, -9 * dt, 5 * dt); kBrk += clamp((K('ArrowDown', 'KeyS') ? 1 : 0) - kBrk, -12 * dt, KEY[cfg.bite - 1] * dt);
-    let st = kSteer, th = kThr, br = kBrk, bo = K('Space', 'ShiftLeft', 'ShiftRight'), bk = K('KeyB');
+    kSteer += clamp(ks - kSteer, -rate * dt, rate * dt); kThr += clamp((K('ArrowUp', 'KeyW') ? 1 : 0) - kThr, -9 * dt, 5 * dt); kBrk += clamp((K('ArrowDown', cfg.brakeKey) ? 1 : 0) - kBrk, -12 * dt, KEY[cfg.bite - 1] * dt);
+    let st = kSteer, th = kThr, br = kBrk, bo = K(...['Space', 'ShiftLeft', 'ShiftRight'].filter(k => k !== cfg.brakeKey)), bk = K('KeyB');
     const p = pad(); I.pad = p || null;
     if (p) {
       I.connected = true; const v = i => p.buttons[i]?.value || 0, d = i => !!p.buttons[i]?.pressed, now = p.buttons.map(b => b.pressed), hit = i => now[i] && !prev[i];
