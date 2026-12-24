@@ -35,15 +35,15 @@ export function makeDriver(T, skill) {
   }
   return function drive(c, others, dt) {
     if (c.pit?.on) return pitDrive(c, others);
-    const v = Math.max(c.speed || 0, 1), base = T.lineAt(c.s); let follow = 99, lo = -9, hi = 9, tight = false;
+    const v = Math.max(c.speed || 0, 1), base = T.lineAt(c.s); const slide = c.vy * T.TX[c.i] - c.vx * T.TY[c.i]; let follow = 99, lo = -9, hi = 9, tight = false;
     let bend = 0; for (let j = 0; j < v; j += 8) bend = Math.max(bend, Math.abs(T.lineK[Math.floor(mod(c.s + j, T.length) / T.ds) % T.n])); const straight = bend < .0045; let open = 0; if (straight) for (; open < 400; open += 25) if (Math.abs(T.lineK[Math.floor(mod(c.s + open, T.length) / T.ds) % T.n]) > .006) break;
     const around = []; near = false;
     for (const o of others) {
       if (o.gone) continue; let gap = o.s - c.s; if (gap > T.length / 2) gap -= T.length; else if (gap < -T.length / 2) gap += T.length; if (gap < -16 || gap > 100) continue;
-      const clos = v - (o.speed || 0), lat = o.d - c.d, drift = clamp((o.vy * T.TX[o.i] - o.vx * T.TY[o.i]) || 0, -5, 5), next = lat + drift * .45 - (c.vy * T.TX[c.i] - c.vx * T.TY[c.i]) * .2; if (!c.hold || c.hold.pass || o.speed < 6 || Math.abs(gap) < 6.8) around.push({ gap, clos, d: o.d, lat }); if (gap > 2 ? gap < 95 && Math.abs(lat) < 4 : gap < 0) near = true;
+      const clos = v - (o.speed || 0), lat = o.d - c.d, drift = clamp((o.vy * T.TX[o.i] - o.vx * T.TY[o.i]) || 0, -5, 5), next = lat + drift * .45 - slide * .2; if (!c.hold || c.hold.pass || o.speed < 6 || Math.abs(gap) < 6.8) around.push({ gap, clos, d: o.d, lat }); if (gap > 2 ? gap < 95 && Math.abs(lat) < 4 : gap < 0) near = true;
       if (gap > 3 && (Math.abs(lat) < 2.25)) { const room = Math.max(0, gap - (bend > .006 ? 6.6 : 6)); follow = Math.min(follow, Math.sqrt(o.speed * o.speed + 2 * (bend > .006 ? .7 : 1) * (9 + .0024 * v * v) * T.grip * room) + (room > 2 ? .4 : -1.5)); }
       // side by side: leave the other car its width of road, and when there is no room for both, the one behind lifts
-      if (Math.abs(gap) < 7.5 && !c.done) { const r = lat > 0, w = clamp(o.d + drift * .45, -5.6, 5.6); tight = true; if (r) hi = Math.min(hi, w - 2.55); else lo = Math.max(lo, w + 2.55);
+      if (Math.abs(gap) < 7.5 && !c.done) { const r = lat > 0, w = clamp(o.d + drift * .45, -5.6, 5.6); tight = true; if (r) hi = Math.min(hi, w - 2.55 - clamp(slide * .3, 0, 1.6)); else lo = Math.max(lo, w + 2.55 + clamp(-slide * .3, 0, 1.6)); // the faster it slides over, the sooner it straightens up
         if (gap > 2 && (Math.abs(next) < 1.9 && Math.abs(lat) < 2.4 || (r ? hi < -5.4 : lo > 5.4))) follow = Math.min(follow, Math.max(6, o.speed - 1.5 - gap * .15)); }
     }
     if (++tick % 24 === 0) {

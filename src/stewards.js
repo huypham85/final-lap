@@ -14,23 +14,30 @@ export function makeStewards(T, R, { quali = false } = {}) {
   // so neither following a bend nor holding a straight line does
   S.note = () => { if (tick++ % Math.round(240 / HZ)) return; for (const c of R.cars) { if (c.gone) continue; let q = log.get(c); if (!q) log.set(c, q = []); q.push({ t: R.t, s: c.s, d: c.d, x: c.d - T.lineAt(c.s), v: c.speed, brk: c.brake, a: head(c), wide: !!c.wide, h: hurtOf(c) }); if (q.length > HZ * 3) q.shift(); } if (tick % 7200 < 10) prof = null; };
   const ago = (c, sec) => { const q = log.get(c) || []; let i = q.length - 1; while (i > 0 && q[i].t > R.t - sec) i--; return q[i]; }, since = (c, sec) => (log.get(c) || []).filter(n => n.t >= R.t - sec);
-  // who caused it: { by, why }, or null when neither car did much wrong
+  // who caused it: { by, why }, or null when neither did much wrong or it is not clear. What counts is where the cars went
+  // on the road: following the racing line is no excuse for driving into a car that is already alongside
+  const hits = new Map(), shoved = (c, o) => (hits.get(c) || []).some(h => h.o !== o && h.v > 1 && R.t - h.t < 1.2 && gap(h.o, c) < 0); // pushed into it by a third car
   function blame(a, b) {
     const [f, r] = gap(a, b) >= 0 ? [a, b] : [b, a], g = Math.abs(gap(a, b)), F = ago(f, 0), B = ago(r, 0), F5 = ago(f, .5), B5 = ago(r, .5); if (!F || !B) return null;
-    const to = Math.sign(B.d - F.d) || 1, move = (n, o, q) => Math.max(0, Math.min((n.x - o.x) * q, (n.d - o.d) * q)), mf = move(F, F5, to), mr = move(B, B5, -to), close = B.v - F.v, spun = n => Math.abs(n.a) > .55;
-    if (since(f, 2.5).some(n => n.wide) && !F.wide && close > 4 && Math.abs(F.d - F5.d) > .5) return { by: f, why: 'Rejoining into the path of #' };
-    if (spun(F) && spun(B)) return null; if (spun(B)) return { by: r, why: HIT }; if (spun(F)) return g > 3.4 && close > 18 ? { by: r, why: HIT } : null; // a car that has already spun is hard to miss
-    if (g > 3.4) { // nose to tail
-      if (mf > 1.1 && mr < .4) return { by: f, why: 'Moving across on #' };
-      if (!f.hold && !f.caution && !r.caution && F.brk > .4 && B.brk < .3 && F.v < speedAt(f.s) * .7 && F.h < .3 && ago(f, 1).v - F.v > 6) return { by: f, why: 'Braking erratically in front of #' };
-      return { by: r, why: HIT };
+    const to = Math.sign((B5.d - F5.d) || (B.d - F.d)) || 1, go = (n, o, q) => (n.d - o.d) * q, both = (n, o, q) => Math.max(0, Math.min((n.x - o.x) * q, go(n, o, q))), mf = go(F, F5, to), mr = go(B, B5, -to), close = B.v - F.v, spun = n => Math.abs(n.a) > .55, lat = Math.abs(B.d - F.d), lat5 = Math.abs(B5.d - F5.d);
+    const fair = (c, why) => shoved(c, c === f ? r : f) ? null : { by: c, why };
+    if (since(f, 2.5).some(n => n.wide) && !F.wide && close > 4 && Math.abs(F.d - F5.d) > .5) return fair(f, 'Rejoining into the path of #');
+    if (spun(F) && spun(B)) return null; if (spun(B)) return fair(r, HIT); if (spun(F)) return g > 3.4 && close > 18 ? fair(r, HIT) : null; // a car that has already spun is hard to miss
+    const off = c => Math.abs(c.d) > T.edge(c.s, Math.sign(c.d) || 1) - 1.6 || c.wide, wall = c => off(c) ? 'Forcing # off the track' : HIT;
+    const gapAt = n => Math.abs(mod(ago(f, n).s - ago(r, n).s + L / 2, L) - L / 2), beside = gapAt(.5) < 5 && lat5 > 1.5; // some of the two cars already overlapped half a second before
+    if (beside) { // each owes the other a car's width: whoever came across did it
+      if (mf > Math.max(0, mr) + .45 && mf > .5) return fair(f, wall(r)); if (mr > Math.max(0, mf) + .45 && mr > .5) return fair(r, wall(f)); return null;
     }
-    const off = c => Math.abs(c.d) > T.edge(c.s, Math.sign(c.d) || 1) - 1.6 || c.wide, wall = c => c.wide || off(c) ? 'Forcing # off the track' : HIT;
-    if (mf > mr + .45 && mf > .5) return { by: f, why: wall(r) }; if (mr > mf + .45 && mr > .5) return { by: r, why: wall(f) };
-    if (close > 5 && g > 1 && gap(f, r) + (ago(f, 1).s - f.s) - (ago(r, 1).s - r.s) > 5.5) return { by: r, why: HIT }; // dived in from a long way back
+    if (g > 3.4 && lat < 1.7 || g > 4.6) { // nose to tail
+      if (both(F, F5, to) > .9 && lat5 > 1.4 && mr < .5) return fair(f, 'Moving across on #');
+      if (!f.hold && !f.caution && !r.caution && F.brk > .4 && B.brk < .3 && F.v < speedAt(f.s) * .7 && F.h < .3 && ago(f, 1).v - F.v > 6) return fair(f, 'Braking erratically in front of #');
+      return mf > .9 && lat5 > 1.7 && mr < .5 && close < 8 || close < 1 ? null : fair(r, HIT); // the front car turned in across a nose that was only just there: nobody's fault, unless it came in far too fast
+    }
+    if (both(F, F5, to) > Math.max(0, mr) + .45 && mf > .5) return fair(f, wall(r)); if (mr > Math.max(0, mf) + .45 && mr > .5) return fair(r, wall(f));
+    if (close > 5 && g > 1 && gap(f, r) + (ago(f, 1).s - f.s) - (ago(r, 1).s - r.s) > 5.5) return fair(r, HIT); // dived in from a long way back
     return null;
   }
-  S.contact = (a, b, v) => { if (v < 1 || !judged(a) || !judged(b)) return; const o = open.find(q => (q.a === a && q.b === b) || (q.a === b && q.b === a)); if (o) { if (!o.at) o.v = Math.max(o.v, v); return; }
+  S.contact = (a, b, v) => { for (const [c, o] of [[a, b], [b, a]]) { const h = (hits.get(c) || []).filter(x => R.t - x.t < 2); h.push({ o, v, t: R.t }); hits.set(c, h); } if (v < 1 || !judged(a) || !judged(b)) return; const o = open.find(q => (q.a === a && q.b === b) || (q.a === b && q.b === a)); if (o) { if (!o.at) o.v = Math.max(o.v, v); return; }
     const q = { a, b, v, t: R.t, lap: Math.max(1, Math.floor(Math.max(a.dist, b.dist, 0) / L) + 1), first: !quali && Math.max(a.dist, b.dist) < L * .3, ...(blame(a, b) || { by: null, why: '' }) }; q.of = q.by === a ? b : a; q.lead = q.by ? q.of.dist > q.by.dist : false; q.h0 = new Map([a, b].map(c => [c, ago(c, 0)?.h ?? 0])); open.push(q); };
   // what it cost the other car: 0 nothing, 1 a touch, 2 a place or some damage, 3 a spin or a wrecked race, 4 out after a big hit
   function harm(q) { const c = q.of, d = hurtOf(c) - q.h0.get(c); return c.out ? q.v > 9 ? 4 : 3 : q.spun || d > .9 ? 3 : (!quali && q.lead && q.by.dist > c.dist + 3) || d > .35 ? 2 : q.v > 3.2 || d > .12 ? 1 : 0; }
@@ -40,7 +47,7 @@ export function makeStewards(T, R, { quali = false } = {}) {
     // a place that was handed back costs nothing more
     if (sev === 2 && !quali && !q.dam && q.of.dist > c?.dist) { q.verdict = 'none'; q.note = 'The place was given back'; }
     else if (!c) { q.verdict = 'none'; q.note = 'Racing incident'; } else if (c.out) { q.verdict = 'none'; q.note = 'The car at fault has retired'; }
-    else if (sev === 1 && !c.warned) { c.warned = true; q.verdict = 'warn'; }
+    else if (sev === 1 && (c.warned || 0) < 2) { c.warned = (c.warned || 0) + 1; q.last = c.warned > 1; q.verdict = 'warn'; }
     else { q.verdict = 'pen'; if (quali) { q.drop = sev > 2 ? 5 : 3; c.drop = (c.drop || 0) + q.drop; } else { q.pen = [0, 5, 5, 10, 20][sev]; c.pen += q.pen; if (c.done) c.total += q.pen; } }
     q.back = false; S.cases.push(q); say(q, 'done');
   }
