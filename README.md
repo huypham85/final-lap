@@ -17,6 +17,8 @@ Hanoi built this circuit for a 2020 Formula 1 race that was cancelled. I'm an F1
 - Crashes that depend on what touches what. Wings break off, tyres puncture, suspension bends and wheels can climb over each other. A new nose costs about 8 seconds in the pits, and a broken suspension ends your race. Damage can be reduced or switched off
 - A small car on screen shows the state of each tyre, wing, the floor and the suspension, with the time the damage costs per lap. The ranking shows each car's tyre and number of pit stops
 - A safety car when a car stops on track: the field queues up behind it, nobody may pass, a pit stop costs less, and the race restarts at the line. With few laps left it is a virtual safety car instead. Now and then a rival's engine fails
+- FIA stewards look into every collision: who caused it, and what it cost the other car. They give a warning, 5, 10 or 20 seconds, or grid places in qualifying, to rivals as well as to you. Hand a place back in time and nothing happens. You can switch them off
+- In a race or in qualifying nobody is lifted back onto the track: you reverse out, and so do the rivals. The key for it works in free practice
 - Dry, light rain, heavy rain and changeable weather. Water on the road changes grip, braking distances and how much you can see
 - Night under floodlights or day in the sun, in any weather
 - Two players on one screen: one on the keyboard, one on a gamepad, driving for the same team or for two different ones
@@ -62,7 +64,7 @@ Then open `dist/index.html`. The whole game is that one file, about 9 MB, and it
 | Look back | B | B |
 | Call or cancel a pit stop | D-pad up | F |
 | Choose the next tyres | D-pad left, right | T |
-| Return to track | X | R |
+| Return to track (free practice only) | X | R |
 | Pause | Menu | Esc |
 | Full screen | | G |
 

@@ -5,7 +5,7 @@ const LANES = [-5.4, -4.2, -3, -1.8, -.6, .6, 1.8, 3, 4.2, 5.4];
 // Drives with the same tyres, engine and pedals as the player. Ten times a second it
 // scores every lane across the road against the cars around it and takes the cheapest.
 export function makeDriver(T, skill) {
-  const wetP = T.speedProfile(skill), dryP = T.speedProfile(skill * 1.3); let off = 0, want = 0, stuck = 0, tick = Math.floor(skill * 1000) % 24, near = false, passing = false;
+  const wetP = T.speedProfile(skill), dryP = T.speedProfile(skill * 1.3); let off = 0, want = 0, stuck = 0, back = 0, tries = 0, tick = Math.floor(skill * 1000) % 24, near = false, passing = false;
   const at = s => { const f = mod(s, T.length) / T.ds, i = Math.floor(f) % T.n; return wetP[i] + (dryP[i] - wetP[i]) * (T.grip - 1) / .3; };
   // slower on tyres with less grip, except where the engine is the limit
   const pace = (c, s) => { const v = at(s) * (c.caution ? .8 : 1); return v * (1 - (1 - Math.sqrt(c.tg) * (c.tyre && COMP[c.tyre.k].slick ? 1 - .1 * T.wet : 1)) * clamp((92 - v) / 14, 0, 1)); };
@@ -58,6 +58,9 @@ export function makeDriver(T, skill) {
     c.ctl.throttle = e > -.3 ? clamp(.25 + e * .5, 0, 1) * use : 0;
     c.ctl.brake = e < -.6 ? clamp(-e * .22, 0, 1) : 0;
     c.ctl.boost = !c.hold && straight && e > 1 && (near ? c.batt > .02 && open > 240 : c.batt > .75);
-    stuck = v < 2 && c.ctl.throttle > .2 ? (c.stuck || 0) + dt : 0; c.stuck = stuck;
+    // nose against a wall or another car: back away, a little further each time, turning the nose towards the road
+    if (v > 12) tries = 0; if (stuck > 1.1 && !back && !others.some(o => { const g = mod(o.s - c.s + T.length / 2, T.length) - T.length / 2; return !o.gone && g < -5 && g > -11 && Math.abs(o.d - c.d) < 2.4; })) back = 1.4 + .5 * Math.min(4, tries++);
+    if (back) { back = Math.max(0, back - dt); const a = c.h - Math.atan2(T.TY[c.i], T.TX[c.i]); c.ctl.throttle = 0; c.ctl.boost = false; c.ctl.brake = c.u < -5 ? 0 : .6; c.ctl.steer = clamp(Math.atan2(Math.sin(a), Math.cos(a)) * 1.5, -1, 1); }
+    stuck = v < 2 && (c.ctl.throttle > .2 || back) ? (c.stuck || 0) + dt : 0; c.stuck = stuck;
   };
 }

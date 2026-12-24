@@ -1,4 +1,4 @@
-import * as P from './physics.js'; import { broken, needsWork, newDamage } from './contact.js'; import { makeNeutral } from './neutral.js'; import { makeDriver } from './ai.js'; import { mod } from './track.js'; import { KEYS, makeTyre, worn, bestFor, plan, gripOf } from './tyres.js';
+import * as P from './physics.js'; import { broken, needsWork, newDamage } from './contact.js'; import { makeNeutral } from './neutral.js'; import { makeStewards } from './stewards.js'; import { makeDriver } from './ai.js'; import { mod } from './track.js'; import { KEYS, makeTyre, worn, bestFor, plan, gripOf } from './tyres.js';
 export const LEVELS = [['Easy', .64], ['Medium', .76], ['Hard', .88], ['Expert', .98]];
 export const WEATHER = [['Dry', 'dry'], ['Light rain', 'light'], ['Heavy rain', 'heavy'], ['Changeable', 'change']];
 const ease = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
@@ -11,7 +11,7 @@ export function weatherAt(kind, dir, p) {
 export const fieldSkills = (level, n) => Array.from({ length: n }, (_, i) => level + (n > 1 ? .035 - .11 * i / (n - 1) : 0));
 // how long a qualifying session lasts: time for two flying laps, a little more with a full field
 export const qualiTime = (lap, n) => lap * (1.72 + .035 * n);
-export function makeRace(T, { cars, laps, free, quali = null, damage = 0, safety = 1, luck = 0, wear = 1, limits: strict = 1, tyre = 'auto', weather = 'heavy', dir = Math.random() < .5 ? 1 : -1 }) { // cars: [{team, skill|null}] in grid order
+export function makeRace(T, { cars, laps, free, quali = null, damage = 0, safety = 1, luck = 0, wear = 1, limits: strict = 1, stewards = 1, tyre = 'auto', weather = 'heavy', dir = Math.random() < .5 ? 1 : -1 }) { // cars: [{team, skill|null}] in grid order
   const R = { L: T.length, t: -1, phase: 'grid', lights: 0, wait: 0, laps, free, cars: [], best: null, events: [], impact: 0, q: quali, over: false, lapRef: T.speedProfile(.85).reduce((t, v) => t + T.ds / v, 0) }; // lapRef: a clean dry lap, in seconds
   // a timed session starts with the cars spread along the road and already rolling
   const room = quali ? Math.min(300, T.length * .5 / cars.length) : 16, prof = quali && T.speedProfile(.6), roll = s => quali ? Math.min(55, prof[Math.floor(mod(s, T.length) / T.ds) % T.n] * .92) : 45;
@@ -84,7 +84,7 @@ export function makeRace(T, { cars, laps, free, quali = null, damage = 0, safety
   }
   R.hazard = [];
   R.retire = (c, why) => { if (c.out || c.done) return; c.out = true; c.why = why; c.svc = null; c.limit = 0; Object.assign(c.pit, { on: false, want: false }); if (c.kept) { c.assist = c.kept; c.kept = null; } R.hazard = R.cars.filter(o => o.out && !o.gone); R.events.push({ k: 'out', c, why }); if (safety && !free) N.call(c); };
-  const N = makeNeutral(T, R, laps);
+  const N = makeNeutral(T, R, laps), J = stewards && (!free || quali) && cars.length > 1 ? makeStewards(T, R, { quali: !!quali }) : null; R.stewards = J;
   // now and then a rival's engine gives up
   const weak = cars.length > 3 && !free && laps > 1 && Math.random() < luck ? R.cars.filter(c => !c.human) : []; let fail = weak.length ? { c: weak[Math.floor(Math.random() * weak.length)], at: T.length * (.25 + Math.random() * (laps - 1.2)) } : null;
   // qualifying: a lap begun before the flag may be finished; after it the car is done and heads for the garage
@@ -100,7 +100,7 @@ export function makeRace(T, { cars, laps, free, quali = null, damage = 0, safety
     else R.t += dt;
     for (const c of R.cars) {
       if (c.gone) continue; if (R.hazard.length) c.caution = R.hazard.some(o => o !== c && mod(o.s - c.s, T.length) < 220); else c.caution = false;
-      if (c.out) limp(c, dt); else if (!c.human || c.done || (c.pit.on && c.pit.auto)) { if (go && R.t > react[c.id]) c.drive(c, c.rivals, dt); else { c.ctl.throttle = c.ctl.brake = c.ctl.steer = 0; } if (c.done) { c.ctl.throttle = Math.min(c.ctl.throttle, c.speed > 45 ? 0 : .5); c.ctl.boost = false; } if (c.stuck > 2.5) { R.reset(c); c.stuck = 0; } }
+      if (c.out) limp(c, dt); else if (!c.human || c.done || (c.pit.on && c.pit.auto)) { if (go && R.t > react[c.id]) c.drive(c, c.rivals, dt); else { c.ctl.throttle = c.ctl.brake = c.ctl.steer = 0; } if (c.done) { c.ctl.throttle = Math.min(c.ctl.throttle, c.speed > 45 ? 0 : .5); c.ctl.boost = false; } if (c.stuck > 1) c.jam = (c.jam || 0) + dt; else if (c.speed > 8) c.jam = 0; if (c.jam > 15) { c.jam = c.stuck = 0; if (c.done || free) R.reset(c); else R.retire(c, 'Stuck'); } }
       P.slipstream(c, c.rivals);
       if (!go) { c.rpm = 4000 + 5000 * c.ctl.throttle; c.throttle = c.ctl.throttle; continue; }
       if (c.svc) { service(c, dt); c.hit = 0; continue; }
@@ -114,12 +114,12 @@ export function makeRace(T, { cars, laps, free, quali = null, damage = 0, safety
         const k = c.secN % 3, t = R.t - (c.secN ? c.secStart : c.lapStart), rank = !R.secBest[k] || t <= R.secBest[k] ? 'best' : !c.secBest[k] || t <= c.secBest[k] ? 'own' : 'slow';
         if (k === 0) c.sec = []; c.sec[k] = { t, rank }; R.secBest[k] = Math.min(t, R.secBest[k] ?? 1e9); c.secBest[k] = Math.min(t, c.secBest[k] ?? 1e9); c.secN++; c.secStart = R.t;
       }
-      if (quali) timed(c, dt, L); else if (!c.done && !c.out && c.dist >= (L + 1) * T.length) { const lt = R.t - c.lapStart; c.lapT.push(lt); c.tyre.age++; c.lapStart = R.t; const f = !R.best || lt < R.best.t; if (f) R.best = { t: lt, c }; R.events.push({ k: 'lap', c, t: lt, fastest: f }); if (!free && c.lapT.length >= laps) { c.done = true; if (needStop(c)) { c.pen += 30; R.events.push({ k: 'pen', c, t: 30, why: 'No tyre change' }); } c.total = R.t + c.pen; R.events.push({ k: 'finish', c }); } }
+      if (quali) timed(c, dt, L); else if (!c.done && !c.out && c.dist >= (L + 1) * T.length) { const lt = R.t - c.lapStart; c.lapT.push(lt); c.tyre.age++; c.lapStart = R.t; const f = !R.best || lt < R.best.t; if (f) R.best = { t: lt, c }; R.events.push({ k: 'lap', c, t: lt, fastest: f }); if (!free && c.lapT.length >= laps) { c.done = true; if (needStop(c)) { c.pen += 30; R.events.push({ k: 'pen', c, t: 30, why: 'No tyre change' }); } J?.settle(c); c.total = R.t + c.pen; R.events.push({ k: 'finish', c }); } }
     }
     if (fail && fail.c.dist > fail.at) { const { c } = fail; if (c.out || c.done) fail = null; else if (!c.pit.on) { fail = null; R.retire(c, 'Engine'); } }
-    if (R.neutral) N.step(dt);
+    if (R.neutral) N.step(dt); if (J && go) { J.note(); J.step(); }
     if (quali && !R.over && R.cars.every(c => c.done || c.out)) { R.over = true; R.events.push({ k: 'over' }); }
-    for (let i = 0; i < R.cars.length; i++) for (let j = i + 1; j < R.cars.length; j++) { const v = P.collide(R.cars[i], R.cars[j]); if (v > .6) { R.cars[i].bump = R.cars[j].bump = R.t; R.events.push({ k: 'hit', c: R.cars[i], o: R.cars[j], p: Math.min(1, v / 8) }); } }
+    for (let i = 0; i < R.cars.length; i++) for (let j = i + 1; j < R.cars.length; j++) { const v = P.collide(R.cars[i], R.cars[j]); if (v > .6) { R.cars[i].bump = R.cars[j].bump = R.t; R.events.push({ k: 'hit', c: R.cars[i], o: R.cars[j], p: Math.min(1, v / 8) }); J?.contact(R.cars[i], R.cars[j], v); } }
   };
   R.order = () => [...R.cars].sort((a, b) => quali ? (a.qbest || 1e6 + a.id) - (b.qbest || 1e6 + b.id) : a.out !== b.out ? a.out - b.out : a.done && b.done ? a.total - b.total : a.done ? -1 : b.done ? 1 : b.dist - a.dist);
   R.gap = (lead, c) => { if (lead.done && c.done) return c.total - lead.total; const k = Math.floor(c.dist / 10); if (k < 1 || lead.marks[k] === undefined) return 0; const f = c.marks[k] ?? R.t; return Math.max(0, f - lead.marks[k]); };
