@@ -1,5 +1,5 @@
 import { maxLatAcc } from './physics.js';
-import { HALF_WIDTH, mod } from './track.js';
+import { HALF_WIDTH, mod } from './track.js'; import { COMP } from './tyres.js';
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const LANES = [-5.4, -4.2, -3, -1.8, -.6, .6, 1.8, 3, 4.2, 5.4];
 // Drives with the same tyres, engine and pedals as the player. Ten times a second it
@@ -7,7 +7,25 @@ const LANES = [-5.4, -4.2, -3, -1.8, -.6, .6, 1.8, 3, 4.2, 5.4];
 export function makeDriver(T, skill) {
   const wetP = T.speedProfile(skill), dryP = T.speedProfile(skill * 1.3); let off = 0, want = 0, stuck = 0, tick = Math.floor(skill * 1000) % 24, near = false, passing = false;
   const at = s => { const f = mod(s, T.length) / T.ds, i = Math.floor(f) % T.n; return wetP[i] + (dryP[i] - wetP[i]) * (T.grip - 1) / .3; };
+  // slower on tyres with less grip, except where the engine is the limit
+  const pace = (c, s) => { const v = at(s); return v * (1 - (1 - Math.sqrt(c.tg) * (c.tyre && COMP[c.tyre.k].slick ? 1 - .1 * T.wet : 1)) * clamp((92 - v) / 14, 0, 1)); };
+  const steerTo = (c, x, y, v) => {
+    const dx = x - c.x, dy = y - c.y, ch = Math.cos(c.h), sh = Math.sin(c.h), ly = -dx * sh + dy * ch, L2 = dx * dx + dy * dy;
+    const beta = v > 5 ? Math.atan2(c.v, Math.max(c.u, 1)) : 0, k = 2 * (ly * Math.cos(beta) - (dx * ch + dy * sh) * Math.sin(beta)) / L2, a = k * v * v / (maxLatAcc(v) * T.grip * c.tg); c.ctl.steer = clamp(a / .97, -1, 1); return a; };
+  // Through the pit lane: in off the last corner, down to the limit, into the box, out again.
+  const sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, G = T.pit;
+  function pitDrive(c, others) {
+    const r = T.rel(c.s), v = Math.max(c.speed, 1), b = G.boxAt(c.box), stop = c.pit.to && !c.pit.served;
+    const path = q => { const p = G.path(q); return stop || q < b ? c.pit.to ? p + (G.box - p) * sm(b - 30, b - 5, q) : p : c.pit.to ? p + (G.box - p) * (1 - sm(b + 3, b + 26, q)) : p; };
+    const Ld = 4.5 + v * .4, q = T.at(c.s + Ld, path(r + Ld)); steerTo(c, q.x, q.y, v);
+    let vt = Math.min(r > G.lim1 ? 60 : Math.sqrt(21.7 ** 2 + 2 * 8 * T.grip * c.tg * Math.max(0, G.lim0 - 4 - r)), r < G.a || r > G.b ? pace(c, c.s + v * .07) : 99);
+    if (stop) vt = Math.min(vt, r > b - .15 ? 0 : Math.sqrt(2 * 4.2 * (b - r)));
+    for (const o of others) { const gap = T.rel(o.s) - r, lat = Math.abs(o.d - c.d); const joins = o.d > 12 && o.d < 17.8 && o.speed > .5 && c.d > 11 && c.d < 15 && gap > 4; if (gap > 2 && gap < 60 && lat < (joins ? 4.4 : 2.1) && (r > G.a || gap < 25)) vt = Math.min(vt, Math.sqrt(o.speed * o.speed + 2 * 5 * Math.max(0, gap - 7.5))); }
+    const e = vt - v; c.ctl.throttle = e > -.2 ? clamp(.2 + e * .35, 0, r > G.lim1 ? .9 : .6) : 0; c.ctl.brake = e < -.4 || vt === 0 ? clamp(-e * .22 + (vt === 0 ? .2 : 0), 0, 1) : 0; c.ctl.boost = false;
+    c.stuck = 0; off = clamp(c.d, -5, 5.4) - T.lineAt(c.s); want = off;
+  }
   return function drive(c, others, dt) {
+    if (c.pit?.on) return pitDrive(c, others);
     const v = Math.max(c.speed || 0, 1), base = T.lineAt(c.s); let follow = 99, side = 0;
     let bend = 0; for (let j = 0; j < v; j += 8) bend = Math.max(bend, Math.abs(T.lineK[Math.floor(mod(c.s + j, T.length) / T.ds) % T.n])); const straight = bend < .0045; let open = 0; if (straight) for (; open < 400; open += 25) if (Math.abs(T.lineK[Math.floor(mod(c.s + open, T.length) / T.ds) % T.n]) > .006) break;
     const around = []; near = false;
@@ -33,10 +51,8 @@ export function makeDriver(T, skill) {
     }
     off += clamp(want - off, -4.2 * dt, 4.2 * dt);
     const Ld = 7 + v * .42, q = T.at(c.s + Ld, clamp(T.lineAt(c.s + Ld) + off + side * .5, -HALF_WIDTH + .9, HALF_WIDTH - .9));
-    const dx = q.x - c.x, dy = q.y - c.y, ch = Math.cos(c.h), sh = Math.sin(c.h), ly = -dx * sh + dy * ch, L2 = dx * dx + dy * dy;
-    const beta = v > 5 ? Math.atan2(c.v, Math.max(c.u, 1)) : 0, k = 2 * (ly * Math.cos(beta) - (dx * ch + dy * sh) * Math.sin(beta)) / L2;
-    const x = k * v * v / (maxLatAcc(v) * T.grip); c.ctl.steer = clamp(x / .97, -1, 1);
-    const vt = Math.min(at(c.s + v * .07) * (passing ? 1.04 : 1) * (1 - Math.min(.05, Math.abs(off) * .007)), follow), e = vt - v, use = clamp(1.25 - Math.abs(x), .15, 1);
+    const x = steerTo(c, q.x, q.y, v);
+    const vt = Math.min(pace(c, c.s + v * .07) * (passing ? 1.04 : 1) * (1 - Math.min(.05, Math.abs(off) * .007)), follow), e = vt - v, use = clamp(1.25 - Math.abs(x), .15, 1);
     c.ctl.throttle = e > -.3 ? clamp(.25 + e * .5, 0, 1) * use : 0;
     c.ctl.brake = e < -.6 ? clamp(-e * .22, 0, 1) : 0;
     c.ctl.boost = straight && e > 1 && (near ? c.batt > .02 && open > 240 : c.batt > .75);

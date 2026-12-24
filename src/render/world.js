@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as TX from './tex.js'; import { SPEC } from '../physics.js';
-import { HALF_WIDTH, KERB, mod } from '../track.js'; import { makeHanoi } from './hanoi.js'; import { SCAN, weatherBoard, weatherWall } from './scans.js';
+import { makeStands } from './stands.js'; import { makePit } from './pit.js'; import { HALF_WIDTH, KERB, mod } from '../track.js'; import { makeHanoi } from './hanoi.js'; import { SCAN, weatherBoard, weatherWall } from './scans.js';
 export const LAMP_GAP = 46;
 export const FOG = new THREE.Color(.0195, .0225, .027);
 const rnd = TX.rnd;
@@ -92,7 +92,7 @@ export function makeWorld(T, renderer) {
   const inst = (g, m, n) => { const o = new THREE.InstancedMesh(g, m, n); o.frustumCulled = false; refl.add(o); return o; };
   const ad = TX.boards(), mesh = TX.fence(), steel = new THREE.MeshStandardMaterial({ color: 0x5a6167, roughness: .42, metalness: .75 }), darkSteel = new THREE.MeshStandardMaterial({ color: 0x23272c, roughness: .45, metalness: .6 });
   for (const q of [1, -1]) {
-    const strip = (y0, y1, uvs, off, off1 = off, hi = 1) => { const p = [], uv = [], ix = [], col = []; for (let i = 0; i <= T.n; i++) { const k = i % T.n, L = lampOf(i * T.ds) * hi, u = i / T.n * uvs * q; for (const [y, o, v] of [[y0, off, 0], [y1, off1, 1]]) { const d = q * (T.wall[q > 0 ? 0 : 1][k] + o); p.push(T.X[k] - T.TY[k] * d, y, -(T.Y[k] + T.TX[k] * d)); uv.push(u, off ? v * (y1 - y0) * 2.2 : v); col.push(L, L, L); } if (i < T.n) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(ix); return g; };
+    const strip = (y0, y1, uvs, off, off1 = off, hi = 1) => { const p = [], uv = [], ix = [], col = []; for (let i = 0; i <= T.n; i++) { const k = i % T.n, L = lampOf(i * T.ds) * hi, u = i / T.n * uvs * q; for (const [y, o, v] of [[y0, off, 0], [y1, off1, 1]]) { const d = q * (T.side(k, q)[k] + o); p.push(T.X[k] - T.TY[k] * d, y, -(T.Y[k] + T.TX[k] * d)); uv.push(u, off ? v * (y1 - y0) * 2.2 : v); col.push(L, L, L); } if (i < T.n && (q < 0 || (T.zone[k] === 2) === (T.zone[(k + 1) % T.n] === 2))) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(ix); return g; };
     refl.add(new THREE.Mesh(strip(.12, 1.06, Math.round(T.length / 64), 0), weatherBoard(new THREE.MeshBasicMaterial({ map: ad, vertexColors: true, side: THREE.DoubleSide, color: 0x676b70 }), U.uWet)));
     refl.add(new THREE.Mesh(strip(0, .12, 1, 0), new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x0d0e10, side: THREE.DoubleSide })), new THREE.Mesh(strip(1.06, 1.1, 1, 0, .35), new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x4a4f54, side: THREE.DoubleSide })));
     const fm = new THREE.MeshBasicMaterial({ map: mesh, vertexColors: true, transparent: true, opacity: .2, side: THREE.DoubleSide, depthWrite: false }); refl.add(new THREE.Mesh(strip(1.1, 3.5, Math.round(T.length * 2.2), .34), fm), new THREE.Mesh(strip(3.5, 4.15, Math.round(T.length * 2.2), .34, -.35), fm));
@@ -102,6 +102,8 @@ export function makeWorld(T, renderer) {
   for (let i = 0; i < np; i++) for (const q of [0, 1]) { const sd = q ? -1 : 1, p = T.at(i * 4, sd * (T.edge(i * 4, sd) + .4)); fp.setMatrixAt(i * 2 + q, M.compose(v3(p.x, 0, -p.y), Q.setFromEuler(E.set(0, p.h + (q ? 0 : Math.PI), 0)), v3(1, 1, 1))); }
 
   const HN = makeHanoi(T, refl, lampOf), inPit = s => mod(s - HN.pit[0], T.length) < HN.pit[1] - HN.pit[0];
+
+  const pit = makePit(T, refl, road, U, lampOf);
 
   // --- floodlights: a head of eight lamps on each mast, with a visible beam in the rain
   const lamps = []; const nl = Math.floor(T.length / LAMP_GAP);
@@ -117,19 +119,8 @@ export function makeWorld(T, renderer) {
   const gp = new THREE.BufferGeometry(); gp.setAttribute('position', new THREE.Float32BufferAttribute(lamps.flatMap(l => [l.x, 13.1, l.z]), 3));
   const glow = new THREE.Points(gp, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { h: { value: 900 }, haze: { value: 1 } }, vertexShader: 'uniform float h;varying float f;void main(){vec4 m=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;float d=-m.z;gl_PointSize=min(h*13./d,900.);f=exp(-d*.0045)*smoothstep(3.,14.,d);}', fragmentShader: 'varying float f;uniform float haze;void main(){float r=length(gl_PointCoord-.5)*2.;float a=pow(max(0.,1.-r),mix(5.,2.8,haze))*mix(.6,1.,haze);gl_FragColor=vec4(vec3(.8,.9,1.)*a*.36*f,1.);}' })); glow.frustumCulled = false; refl.add(glow);
 
-  // --- grandstands: steps, seats, people, roof on trusses
-  const stands = [[-300, 270, -1], [10, 230, -1], [395, 130, 1], [1690, 90, -1], [3290, 170, -1], [3590, 170, -1], [5050, 60, -1]], who = [], conc = [], roofs = [], truss = [], strips = [], seatM = [];
-  for (const [s0, len, q] of stands) for (let a = 0; a < len; a += 10) {
-    const p = T.at(T.startS + s0 + a, q * (T.edge(T.startS + s0 + a, q) + 6)), rot = p.h, bk = T.at(T.startS + s0 + a, q * (T.edge(T.startS + s0 + a, q) + 16)); if (HN.clear(bk.x, bk.y) < 5) continue; const Wp = (lx, y, out) => { const o = q * out; return [p.x + Math.cos(rot) * lx - Math.sin(rot) * o, y, -(p.y + Math.sin(rot) * lx + Math.cos(rot) * o)]; }, put = (g, lx, y, out, arr, rx = 0) => { g.rotateX(rx); g.rotateY(rot); g.translate(...Wp(lx, y, out)); arr.push(g); };
-    for (let r = 0; r < 14; r++) { const h = 1.7 + r * .52; put(new THREE.BoxGeometry(10.5, h, .86), 0, h / 2, r * .85, conc); for (let x = -4.6; x < 4.9; x += .55) { if (Math.abs(x) < .35) continue; seatM.push([...Wp(x, h + .22, r * .85 + .22), rot, r]); if (rnd() < .86) who.push([...Wp(x + rnd() * .1, h + .52, r * .85 + .05), rot + (q > 0 ? 0 : Math.PI), Math.floor(rnd() * 32)]); } }
-    put(new THREE.BoxGeometry(10.5, 13, .3), 0, 6.5, 12.6, conc); put(new THREE.BoxGeometry(10.6, .16, 14.5), 0, 13.4, 5.6, roofs, q * -.07); put(new THREE.BoxGeometry(10.6, .7, .12), 0, 13.0, -1.6, roofs);
-    for (const x of [-5, 0]) { put(new THREE.BoxGeometry(.16, .16, 14), x, 12.9, 5.6, truss, q * -.07); put(new THREE.BoxGeometry(.2, 13, .2), x, 6.5, 12.2, truss); put(new THREE.BoxGeometry(.12, 7, .12), x, 10.2, 9.6, truss, q * .9); }
-    for (const x of [-3.2, 0, 3.2]) put(new THREE.BoxGeometry(1.7, .06, .16), x, 12.75, 1.5, strips);
-  }
-  refl.add(new THREE.Mesh(mergeGeometries(conc), weatherWall(new THREE.MeshStandardMaterial({ color: 0x4a4e50, roughness: .85 }))), new THREE.Mesh(mergeGeometries(roofs), new THREE.MeshStandardMaterial({ color: 0x3f454b, roughness: .4, metalness: .5 })), new THREE.Mesh(mergeGeometries(truss), steel), new THREE.Mesh(mergeGeometries(strips), new THREE.MeshBasicMaterial({ color: new THREE.Color(4.2, 3.9, 3.3) })));
-  const seats = inst(new THREE.PlaneGeometry(.44, .42), new THREE.MeshStandardMaterial({ roughness: .5, side: THREE.DoubleSide }), seatM.length); seatM.forEach((p, i) => { seats.setMatrixAt(i, M.compose(v3(p[0], p[1], p[2]), Q.setFromEuler(E.set(0, p[3], 0)), v3(1, 1, 1))); seats.setColorAt(i, C.setHex(p[4] % 5 === 0 ? 0x4a4f55 : 0x1a2740)); });
-  const cg = new THREE.PlaneGeometry(.86, .86), cell = new Float32Array(who.length); const crowdM = new THREE.MeshBasicMaterial({ map: TX.people(), alphaTest: .5, side: THREE.DoubleSide, color: 0x6d7278 }); crowdM.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float cell;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv=vec2((mod(cell,8.)+uv.x)/8.,1.-(floor(cell/8.)+1.-uv.y)/4.);'); };
-  const crowd = inst(cg, crowdM, who.length); who.forEach((p, i) => { cell[i] = p[4]; crowd.setMatrixAt(i, M.compose(v3(p[0], p[1], p[2]), Q.setFromEuler(E.set(0, p[3], 0)), v3(rnd() < .5 ? -1 : 1, 1, 1))); crowd.setColorAt(i, C.setScalar(.55 + rnd() * .55)); }); cg.setAttribute('cell', new THREE.InstancedBufferAttribute(cell, 1));
+  // --- grandstands
+  const GS = makeStands(T, refl, HN, [[-300, 270, -1], [10, 230, -1], [395, 130, 1], [1690, 90, -1], [3290, 170, -1], [3590, 170, -1], [5050, 60, -1]]);
 
   // --- start gantry with five lights, pit building
   const st = T.at(T.startS + 6), gantry = new THREE.Group(); gantry.position.set(st.x, 0, -st.y); gantry.rotation.y = st.h;
@@ -155,5 +146,5 @@ export function makeWorld(T, renderer) {
   const es = new THREE.Scene(); es.background = new THREE.Color(.018, .021, .026); const bar = (a, z, w, l, k) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, l), new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k * 1.05, k * 1.13), side: THREE.DoubleSide })); o.position.set(Math.cos(a) * 11, Math.sin(a) * 11, z); o.lookAt(0, 0, 0); es.add(o); };
   for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; bar(a, i % 2 ? 7 : -7, 2.6, 1.1, 15); bar(a + .3, 0, 1, 20, .12); } for (const z of [15, -15]) { const o = new THREE.Mesh(new THREE.CircleGeometry(9, 32), new THREE.MeshBasicMaterial({ color: 0x24282e, side: THREE.DoubleSide })); o.position.z = z; es.add(o); }
   const pm = new THREE.PMREMGenerator(renderer), envTex = pm.fromScene(es, .012).texture; scene.environment = envTex; scene.environmentIntensity = .35;
-  return { scene, refl, road, ground, U, lights, lampOf, glow, sky, key, envTex, beamU, HN, noRefl: [seats, shell, pan, fp, HN.poles] };
+  return { scene, refl, road, ground, U, lights, lampOf, glow, sky, key, envTex, beamU, HN, pit, noRefl: [...GS.hide, shell, pan, fp, HN.poles] };
 }

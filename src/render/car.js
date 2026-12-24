@@ -1,3 +1,4 @@
+import { COMP } from '../tyres.js';
 import * as THREE from 'three'; import { SCAN } from './scans.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'; import { SPEC } from '../physics.js'; import { buildParts, merge } from './car-geo.js'; import AO from './ao.js';
 const FONT = '"Titillium Web", sans-serif', X0 = -2.6, LX = 5.5, HY = 1.1, LZ = 2.0;
@@ -70,13 +71,13 @@ function dress(mat, U, kind) {
 
 // ---------- tyres and wheels
 function tyreTexture(kind) {
-  const [col, word] = { dry: ['#e3202c', 'SOFT'], light: ['#2fb457', 'INTER'], change: ['#2fb457', 'INTER'], heavy: ['#2f7fe0', 'WET'] }[kind], W = 2048, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.fillStyle = '#17181a'; g.fillRect(0, 0, W, H);
+  const col = COMP[kind].col, word = COMP[kind].name.toUpperCase(), W = 2048, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.fillStyle = '#17181a'; g.fillRect(0, 0, W, H);
   // v runs across the tyre: outer sidewall, tread, inner sidewall
   for (const [y0, flip] of [[H * .115, 1], [H * .885, -1]]) for (const u of [.25, .75]) { g.save(); g.translate(u * W, H - y0 - 0); g.scale(-1, flip); g.font = `900 46px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = col; g.fillText('NORDLYS', 0, 2, 330); g.fillRect(-440, -6, 220, 11); g.fillRect(220, -6, 220, 11); g.font = `700 24px ${FONT}`; g.fillStyle = '#d9dbdd'; g.fillText(word, 510, 2); g.restore(); }
   const a = H * .335, b = H * .665; g.fillStyle = '#121315'; g.fillRect(0, a, W, b - a); for (let i = 0; i < 9000; i++) { g.fillStyle = Math.random() < .5 ? '#0b0c0d' : '#232528'; g.fillRect(Math.random() * W, a + Math.random() * (b - a), 3, 1.5); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = THREE.RepeatWrapping;
   const bc = document.createElement('canvas'); bc.width = 2048; bc.height = 256; const x = bc.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 2048, 256); const y0 = 256 * .335, y1 = 256 * .665, h = y1 - y0;
-  if (kind !== 'dry') { x.strokeStyle = '#000'; const n = kind === 'heavy' ? 26 : 34; x.lineWidth = kind === 'heavy' ? 9 : 5; for (let i = 0; i <= n; i++) { const p = i * 2048 / n; x.beginPath(); x.moveTo(p, y0); x.quadraticCurveTo(p + 44, y0 + h * .28, p + 12, y0 + h * .46); x.moveTo(p + 30, y1); x.quadraticCurveTo(p + 74, y1 - h * .28, p + 42, y1 - h * .46); x.stroke(); } if (kind === 'heavy') { x.lineWidth = 5; for (const z of [.3, .5, .7]) { x.beginPath(); x.moveTo(0, y0 + h * z); x.lineTo(2048, y0 + h * z); x.stroke(); } } }
+  if (!COMP[kind].slick) { x.strokeStyle = '#000'; const n = kind === 'W' ? 26 : 34; x.lineWidth = kind === 'W' ? 9 : 5; for (let i = 0; i <= n; i++) { const p = i * 2048 / n; x.beginPath(); x.moveTo(p, y0); x.quadraticCurveTo(p + 44, y0 + h * .28, p + 12, y0 + h * .46); x.moveTo(p + 30, y1); x.quadraticCurveTo(p + 74, y1 - h * .28, p + 42, y1 - h * .46); x.stroke(); } if (kind === 'W') { x.lineWidth = 5; for (const z of [.3, .5, .7]) { x.beginPath(); x.moveTo(0, y0 + h * z); x.lineTo(2048, y0 + h * z); x.stroke(); } } }
   const bt = new THREE.CanvasTexture(bc); bt.wrapS = THREE.RepeatWrapping; bt.anisotropy = 8; return { t, bt };
 }
 const tyreCache = {}; const tyre = k => tyreCache[k] ??= tyreTexture(k);
@@ -121,11 +122,16 @@ export function makeCarModel(team, size = 1536) {
   const env = [...Object.values(mats), rubber, rimM, lipM]; g.userData = { body, wheels, tailM, spun, rubber, U, env, fine: [screen, ...body.children.filter(m => m.name === 'visor'), ...wheels.map(w => w.s.children[2])], screen: { c: sc, t: st, last: '' } }; return g;
 }
 export function setEnv(g, tex) { g.userData.env.forEach(m => { m.envMap = tex; m.needsUpdate = true; }); }
-export function fitTyres(g, kind) { const { t, bt } = tyre(kind), r = g.userData.rubber; r.map = t; r.bumpMap = bt; r.bumpScale = kind === 'dry' ? 0 : kind === 'heavy' ? 5 : 3; r.roughness = kind === 'dry' ? .62 : .46; r.needsUpdate = true; }
+// a loose wheel for the pit crew, and how high the car is on its jacks through a stop (0..1)
+const rims = {}, rubbers = {}; export const LIFT = s => { const f = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); }; return f(.04, .15, s) * (1 - f(.91, .99, s)); };
+export function spareWheel(rear) { const q = parts().wheel[rear], g = new THREE.Group(); for (const x of [q.g, q.d, q.lip]) { const m = new THREE.Mesh(x); m.castShadow = m.receiveShadow = true; g.add(m); } return g; }
+export function dressWheel(g, team, kind) { const key = team.code + kind; if (g.userData.key === key) return; g.userData.key = key; const { t, bt } = tyre(kind), slick = COMP[kind].slick; rubbers[kind] ??= new THREE.MeshStandardMaterial({ map: t, bumpMap: bt, bumpScale: slick ? 0 : kind === 'W' ? 5 : 3, roughness: slick ? .62 : .46, side: THREE.DoubleSide }); rims[team.code] ??= new THREE.MeshStandardMaterial({ map: rimTexture(team), roughness: .35, metalness: .65 }); rims.lip ??= new THREE.MeshStandardMaterial({ color: 0x17181b, roughness: .35, metalness: .8, side: THREE.DoubleSide }); g.children[0].material = rubbers[kind]; g.children[1].material = rims[team.code]; g.children[2].material = rims.lip; }
+export const warmTyres = () => Object.keys(COMP).forEach(tyre);
+export function fitTyres(g, kind) { if (g.userData.fit === kind) return; g.userData.fit = kind; const { t, bt } = tyre(kind), r = g.userData.rubber; r.map = t; r.bumpMap = bt; r.bumpScale = COMP[kind].slick ? 0 : kind === 'W' ? 5 : 3; r.roughness = COMP[kind].slick ? .62 : .46; r.needsUpdate = true; }
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), Zv = new THREE.Vector3(0, 0, 1);
 export function poseCar(g, p, time, wet = 1, lamp = 1, phase = 0) {
-  const u = g.userData; g.position.set(p.x, 0, -p.y); g.rotation.y = p.h; u.body.rotation.set(p.roll, 0, p.pitch); u.body.position.y = p.heave;
-  u.wheels.forEach((w, i) => { if (i < 2) w.h.rotation.y = p.steer; w.s.rotation.z = -p.spin[i]; });
+  const u = g.userData; const sv = p.sv || 0, up = sv ? LIFT(sv) * .07 : 0, bare = sv > .15 && sv < .615; g.position.set(p.x, up, -p.y); g.rotation.y = p.h; u.body.rotation.set(p.roll, 0, p.pitch); u.body.position.y = p.heave;
+  u.wheels.forEach((w, i) => { if (i < 2) w.h.rotation.y = p.steer; w.h.visible = !bare; w.s.rotation.z = -p.spin[i]; });
   for (const s of u.spun) s.value = Math.min(2.4, Math.abs(p.v || 0) / .33 / 125);
   const on = wet > .2 && (time * 4) % 1 < .55; u.tailM.color.setRGB(on ? 7.5 : .5, on ? .16 : .01, on ? .1 : .01);
   u.U.uBead.value = Math.min(1, wet * 1.4); u.U.uT.value = time % 600; u.U.uLit.value = .55 + .6 * lamp;

@@ -1,7 +1,7 @@
 // Four-wheel vehicle model, 240 Hz. Each tyre has its own load, spin and
 // combined longitudinal/lateral slip, so lock-ups, wheelspin, understeer and
 // slides come out of the tyre forces and are never scripted.
-import { HALF_WIDTH, KERB } from './track.js';
+import { HALF_WIDTH, KERB } from './track.js'; import { gripOf, wearGrip, heatGrip, wearRate, AQUA } from './tyres.js';
 export const DT = 1 / 240, G = 9.81;
 export const SPEC = { m: 800, Iz: 1150, a: 1.92, b: 1.68, tw: .8, h: .29, R: .34, ClA: 4.0, CdA: 1.3, aeroFront: .425, L: 3.6, len: 2.7, wid: .98, brakeT: 9600, bias: .56, maxLock: .42 };
 const S = SPEC, C = 1.45, B = Math.tan(Math.PI / (2 * C)), KP = .1, AP = [.125, .112], RHO = 1.2;
@@ -12,9 +12,10 @@ const shape = r => Math.sin(C * Math.atan(B * r));
 export const invShape = x => Math.tan(Math.asin(clamp(x, 0, .995)) / C) / B;
 const torque = rpm => { const x = (rpm - 9300) / 9300; return 590 * Math.max(0, 1 - .75 * x * x) * clamp((RMAX + 350 - rpm) / 450, 0, 1); }; // soft limiter: fades, never chatters
 
+const RUB = [3000, 9000]; // watts of rubbing on a front and a rear tyre over a clean lap, on average
 export function makeCar() {
   return { speed: 0, u: 0, v: 0, x: 0, y: 0, h: 0, vx: 0, vy: 0, r: 0, w: [0, 0, 0, 0], ax: 0, ay: 0, steer: 0, gear: 1, rpm: 4000, shiftT: 0, sinceShift: 9, revT: 0, slip: [0, 0, 0, 0], kap: [0, 0, 0, 0], load: [0, 0, 0, 0], surf: [0, 0, 0, 0], waterAt: [0, 0, 0, 0],
-    i: -1, s: 0, d: 0, tow: 0, tcOn: 0, absOn: 0, hit: 0, throttle: 0, brake: 0, grip: 1, spinA: [0, 0, 0, 0],
+    i: -1, s: 0, d: 0, tow: 0, tcOn: 0, absOn: 0, hit: 0, throttle: 0, brake: 0, grip: 1, tyre: null, tf: [1, 1, 1, 1], tg: 1, limit: 0, spinA: [0, 0, 0, 0],
     valve: 1, batt: 1, boosting: 0, ctl: { boost: false, steer: 0, throttle: 0, brake: 0, up: false, down: false }, assist: { tc: 1, abs: 1, steer: 1, auto: true, brk: 1 } };
 }
 export function placeCar(c, T, s, d, v = 0) {
@@ -25,13 +26,15 @@ export function placeCar(c, T, s, d, v = 0) {
 export const maxLatAcc = v => 1.3 * (G + .5 * RHO * S.ClA * v * v / S.m);
 
 export function stepCar(c, T, dt = DT) {
-  const cs = Math.cos(c.h), sn = Math.sin(c.h), gr = T.grip;
+  const cs = Math.cos(c.h), sn = Math.sin(c.h); let gr = T.grip;
   const u = c.vx * cs + c.vy * sn, v = -c.vx * sn + c.vy * cs, sp = Math.hypot(u, v);
   const q = T.project(c.x, c.y, c.i); c.i = q.i; c.s = q.s; c.d = q.d;
+  // tyres: compound, wear and heat scale the grip of each corner; without a tyre set it is always 1
+  const Yt = c.tyre, tf = c.tf; if (Yt) { const g = gripOf(Yt.k, T.wet); for (let k = 0; k < 4; k++) tf[k] = g * wearGrip(Yt.wear[k]) * heatGrip(Yt.heat[k]); c.tg = (tf[0] + tf[1] + tf[2] + tf[3]) / 4; gr *= c.tg; }
   const tnx = -T.TY[c.i], tny = T.TX[c.i];
 
   // gearbox and direction
-  let thr = clamp(c.ctl.throttle, 0, 1), brk = clamp(c.ctl.brake, 0, 1); const A = c.assist;
+  let thr = clamp(c.ctl.throttle, 0, 1) * (c.limit ? clamp((c.limit - u) / .8, 0, 1) : 1), brk = clamp(c.ctl.brake, 0, 1); const A = c.assist;
   if (A.auto || c.gear < 0) {
     if (c.gear > 0) { c.revT = (u < .8 && brk > .3 && thr < .1) ? c.revT + dt : 0; if (c.revT > .35) { c.gear = -1; c.revT = 0; } }
     else { if (thr > .1 && u > -1) c.gear = 1; else { const t = thr; thr = brk; brk = t; } }
@@ -97,11 +100,12 @@ export function stepCar(c, T, dt = DT) {
     const px = f ? wx * cd + wy * sd : wx, py = f ? -wx * sd + wy * cd : wy;
     const wd = c.d + (lx * cs - ly * sn) * tnx + (lx * sn + ly * cs) * tny, ad = Math.abs(wd);
     let mu, roll = 0; const wat = T.water(c.s + lx, wd) * T.wet; c.waterAt[k] = wat;
-    if (ad < HALF_WIDTH) { c.surf[k] = 0; mu = 1.36 * (1 - .42 * Math.max(0, wat - .22) * clamp((sp - 28) / 38, 0, 1)); if (Math.abs(wd - T.line[c.i]) < 1.8) mu *= 1.025 + .28 * T.wet * (1 - T.wet); }
+    if (ad < HALF_WIDTH) { c.surf[k] = 0; mu = 1.36 * (1 - .42 * (Yt ? AQUA[Yt.k] : 1) * Math.max(0, wat - .22) * clamp((sp - 28) / 38, 0, 1)); if (Math.abs(wd - T.line[c.i]) < 1.8) mu *= 1.025 + .28 * T.wet * (1 - T.wet); }
+    else if (wd > 0 && T.zone[c.i] && (T.zone[c.i] === 1 || wd > 10)) { c.surf[k] = 0; mu = 1.3; } // pit lane
     else if (ad < HALF_WIDTH + KERB && T.kerb[c.i] > .5) { c.surf[k] = 1; mu = 1.12; }
     else if (T.street[c.i]) { c.surf[k] = 0; mu = 1.18; } // dusty asphalt beside the avenue
     else { c.surf[k] = 2; mu = .62; roll = .055; }
-    mu *= gr * (f ? 1 : 1.045);
+    mu *= T.grip * tf[k] * (f ? 1 : 1.045);
     const Fz = c.load[k]; mu *= clamp(1.05 - .05 * Fz / 2000, .8, 1.06);
     const V0 = Math.max(Math.abs(px), 3), sx = (c.w[k] * S.R - px) / V0 / KP, sy = py / V0 / AP[f ? 0 : 1], rho = Math.max(Math.hypot(sx, sy), 1e-4);
     const F0 = mu * Fz * shape(rho) / rho, Cx = F0 / KP, I = f ? 1.1 : 1.6 + (c.gear > 0 ? .012 * RATIO[c.gear - 1] ** 2 / 2 : 1);
@@ -113,6 +117,10 @@ export function stepCar(c, T, dt = DT) {
     const dw = dt * Tb / D; w = Math.abs(w) <= dw ? 0 : w - Math.sign(w) * dw; c.w[k] = w; c.spinA[k] = (c.spinA[k] + w * dt) % 6283.18530718;
     let Fx = clamp(Cx * (w * S.R - px) / V0, -mu * Fz, mu * Fz), Fy = -F0 * sy;
     c.kap[k] = (w * S.R - px) / V0; c.slip[k] = rho;
+    if (Yt) { // rubbing power, against what a clean lap averages on that axle
+      const pw = (Math.abs(Fx * (w * S.R - px)) + Math.abs(Fy * py)) / (f ? RUB[0] : RUB[1]), P = Math.min(pw, 9);
+      Yt.wear[k] += dt * P * wearRate(Yt.k, T.wet) / (Yt.life * 88); Yt.heat[k] += dt / 26 * (.52 * sp / 52 + .6 * P - Yt.heat[k]);
+    }
     // brake power aid: more stopping force for the same slip, so locking and turn-in feel unchanged
     if (Fx < 0 && px > 1) Fx *= 1 + ((A.brk || 1) - 1) * Math.min(1, brk * 4);
     Fx -= roll * Fz * clamp(px / 2, -1, 1);
@@ -135,10 +143,12 @@ export function stepCar(c, T, dt = DT) {
 
 const corners = c => { const cs = Math.cos(c.h), sn = Math.sin(c.h); return [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => [a * S.len * cs - b * S.wid * sn, a * S.len * sn + b * S.wid * cs]); };
 function hitWall(c, T, nx, ny) {
-  if (Math.abs(c.d) < 5.6) return;
+  if (Math.abs(c.d) < 5.6) return; const zone = T.zone[c.i], lane = zone === 2 && c.d > 10.1, tx0 = T.TX[c.i], ty0 = T.TY[c.i], r0 = zone === 1 ? T.rel(c.s) : 0;
   for (const [ox, oy] of corners(c)) {
-    const d = (c.x + ox - T.X[c.i]) * nx + (c.y + oy - T.Y[c.i]) * ny, pen = Math.abs(d) - T.wall[d > 0 ? 0 : 1][c.i]; if (pen <= 0) continue;
-    const sg = -Math.sign(d), Nx = nx * sg, Ny = ny * sg; c.x += Nx * pen; c.y += Ny * pen;
+    const d = (c.x + ox - T.X[c.i]) * nx + (c.y + oy - T.Y[c.i]) * ny, side = d > 0 ? 0 : 1; let sg = -Math.sign(d), Nx = nx * sg, Ny = ny * sg, pen = Math.abs(d) - (side === 0 && (zone === 1 || lane) ? T.out[c.i] : T.wall[side][c.i]);
+    if (lane && T.pit.wall - d > 0) { pen = T.pit.wall - d; Nx = nx; Ny = ny; } // the pit wall, from the lane side
+    else if (zone === 1 && r0 < 0 && d > 9.6 && d < T.pit.wall) { const over = r0 + ox * tx0 + oy * ty0 - T.pit.a; if (over > 0) { pen = over; Nx = -tx0; Ny = -ty0; } } // its nose
+    if (pen <= 0) continue; c.x += Nx * pen; c.y += Ny * pen;
     const vx = c.vx - c.r * oy, vy = c.vy + c.r * ox, vn = vx * Nx + vy * Ny; if (vn >= 0) continue;
     const rn = ox * Ny - oy * Nx, j = -(1.2) * vn / (1 / S.m + rn * rn / S.Iz), tx = -Ny, ty = Nx, vt = vx * tx + vy * ty, rt = ox * ty - oy * tx;
     const jt = clamp(-vt / (1 / S.m + rt * rt / S.Iz), -.18 * j, .18 * j);

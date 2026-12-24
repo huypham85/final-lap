@@ -67,7 +67,18 @@ export function makeTrack() {
     let u = w.map((_, i) => { let m = 99; for (let j = -7; j <= 7; j++) m = Math.min(m, w[mod(i + j, n)]); return m; });
     for (let p = 0; p < 30; p++) u = u.map((v, i) => (u[mod(i - 1, n)] + 2 * v + u[(i + 1) % n]) / 4); return u;
   });
-  T.edge = (s, q) => { const f = mod(s, length) / ds, i = Math.floor(f) % n, w = T.wall[q > 0 ? 0 : 1]; return w[i] + (w[(i + 1) % n] - w[i]) * (f - Math.floor(f)); };
+  // Pit lane, left of the start straight. Metres after the start line; d is the distance left of the centre line.
+  // r0..a: way in, a..b: behind the pit wall, b..r1: way out. Speed limit from lim0 to lim1.
+  const pit = T.pit = { r0: -300, a: -225, b: 135, r1: 230, lim0: -212, lim1: 118, wall: 10.6, lane: 13.4, box: 19.2, face: 24, mid: -40, bay: 13.2, speed: 80 / 3.6 };
+  pit.boxAt = k => pit.mid + (2 * k - 10) * pit.bay;
+  T.rel = s => mod(s - T.startS + length / 2, length) - length / 2;
+  const sm = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+  pit.path = r => r < 0 ? 5.2 + (pit.lane - 5.2) * sm(pit.r0 + 2, pit.a - 3, r) : pit.lane - (pit.lane - 5.6) * sm(pit.b - 7, pit.r1 - 2, r);
+  T.zone = new Uint8Array(n); T.out = Float64Array.from(T.wall[0]); // zone 1: open to the pit lane, 2: beside the pit wall
+  for (let i = 0; i < n; i++) { const r = T.rel(i * ds); if (r < pit.r0 || r > pit.r1) continue; T.zone[i] = r >= pit.a && r <= pit.b ? 2 : 1; T.out[i] = r < 0 ? 13.9 + 3.1 * sm(-300, -240, r) + 6.7 * sm(-215, -187, r) : 14 + 3 * (1 - sm(135, 228, r)) + 6.7 * (1 - sm(107, 131, r)); }
+  T.outAt = s => T.out[Math.floor(mod(s, length) / ds) % n];
+  T.side = (i, q) => q > 0 && T.zone[i] === 1 ? T.out : T.wall[q > 0 ? 0 : 1]; // the wall you see: beside the way in and out it is the pit lane's outer one
+  T.edge = (s, q) => { const f = mod(s, length) / ds, i = Math.floor(f) % n, w = T.side(i, q); return w[i] + (w[(i + 1) % n] - w[i]) * (f - Math.floor(f)); };
   // kerbs only where the road bends
   T.kerb = Float64Array.from({ length: n }, (_, i) => { let k = 0; for (let j = -10; j <= 10; j++) k = Math.max(k, Math.abs(K[mod(i + j, n)])); return Math.max(0, Math.min(1, (k - .004) / .003)); });
   T.at = (s, d = 0) => {

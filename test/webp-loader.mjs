@@ -1,3 +1,3 @@
-// lets Node import the image files that esbuild turns into data URLs
+// lets Node import the image and model files that esbuild packs into the page
 import { register } from 'node:module';
-register('data:text/javascript,' + encodeURIComponent(`export async function load(u,c,n){return u.endsWith('.webp')?{format:'module',shortCircuit:true,source:'export default ""'}:n(u,c)}`));
+register('data:text/javascript,' + encodeURIComponent(`export async function load(u,c,n){return /\\.(webp|bin)$/.test(u)?{format:'module',shortCircuit:true,source:'export default ""'}:n(u,c)}`));

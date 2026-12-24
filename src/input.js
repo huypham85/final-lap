@@ -7,7 +7,7 @@ export const curve = (v, sens) => Math.sign(v) * Math.abs(v) ** (2.1 - sens * .2
 export const pedal = (v, bite) => v ** [1.25, .85, .55][bite - 1];
 const KEY = [5, 10, 20];
 // the player's own brake key: anything that is free. Space and Shift may move over from boost, which keeps the other one.
-const TAKEN = /^(Arrow.*|Key[WADCREQBP]|Escape|Tab|CapsLock|(Meta|Control|Alt|OS).*|F\d+|ContextMenu|)$/;
+const TAKEN = /^(Arrow.*|Key[WADCREQBPFT]|Escape|Tab|CapsLock|(Meta|Control|Alt|OS).*|F\d+|ContextMenu|)$/;
 export const canBrake = code => !TAKEN.test(code);
 export const keyName = code => { const m = code.match(/^(?:Key|Digit)(.)$/); if (m) return m[1]; const side = code.match(/^(.+)(Left|Right)$/); if (side && !code.startsWith('Bracket')) return side[2] + ' ' + side[1]; return { Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Backquote: '`' }[code] || code.replace(/([a-z])([A-Z0-9])/g, '$1 $2'); };
 export function makeInput(cfg) {
@@ -23,7 +23,7 @@ export function makeInput(cfg) {
   I.poll = (dt, speed) => {
     const ev = I.ev; ev.clear(); const K = (...c) => c.some(k => keys.has(k)), P = (...c) => c.some(k => pressed.has(k));
     if (P('ArrowUp', 'KeyW')) ev.add('up'); if (P('ArrowDown', 'KeyS')) ev.add('down'); if (P('ArrowLeft', 'KeyA')) ev.add('left'); if (P('ArrowRight', 'KeyD')) ev.add('right');
-    if (P('Enter', 'Space')) ev.add('ok'); if (P('Escape')) { ev.add('cancel'); ev.add('pause'); } if (P('KeyP')) ev.add('pause'); if (P('KeyC')) ev.add('camera'); if (P('KeyR')) ev.add('reset'); if (P('KeyE')) ev.add('gup'); if (P('KeyQ')) ev.add('gdown'); pressed.clear();
+    if (P('Enter', 'Space')) ev.add('ok'); if (P('Escape')) { ev.add('cancel'); ev.add('pause'); } if (P('KeyP')) ev.add('pause'); if (P('KeyC')) ev.add('camera'); if (P('KeyR')) ev.add('reset'); if (P('KeyE')) ev.add('gup'); if (P('KeyQ')) ev.add('gdown'); if (P('KeyF')) ev.add('pit'); if (P('KeyT')) ev.add('tyre'); pressed.clear();
     // keyboard: ease in, quicker back to centre, gentler at speed
     const ks = (K('ArrowLeft', 'KeyA') ? 1 : 0) - (K('ArrowRight', 'KeyD') ? 1 : 0), rate = ks === 0 || ks * kSteer < 0 ? 7 : 4.2 - 2.2 * clamp(speed / 80, 0, 1);
     kSteer += clamp(ks - kSteer, -rate * dt, rate * dt); kThr += clamp((K('ArrowUp', 'KeyW') ? 1 : 0) - kThr, -9 * dt, 5 * dt); kBrk += clamp((K('ArrowDown', cfg.brakeKey) ? 1 : 0) - kBrk, -12 * dt, KEY[cfg.bite - 1] * dt);
@@ -32,7 +32,7 @@ export function makeInput(cfg) {
     if (p) {
       I.connected = true; const v = i => p.buttons[i]?.value || 0, d = i => !!p.buttons[i]?.pressed, now = p.buttons.map(b => b.pressed), hit = i => now[i] && !prev[i];
       const ax = p.axes[0] || 0, ay = p.axes[1] || 0; if (now.some(Boolean) || Math.abs(ax) > .3 || Math.abs(ay) > .3) setDev('pad');
-      if (hit(PAD.A)) ev.add('ok'); if (hit(PAD.B)) ev.add('cancel'); if (hit(PAD.MENU)) ev.add('pause'); if (hit(PAD.Y)) ev.add('camera'); if (hit(PAD.X)) ev.add('reset'); if (hit(PAD.RB)) ev.add('gup'); if (hit(PAD.LB)) ev.add('gdown');
+      if (hit(PAD.A)) ev.add('ok'); if (hit(PAD.B)) ev.add('cancel'); if (hit(PAD.MENU)) ev.add('pause'); if (hit(PAD.Y)) ev.add('camera'); if (hit(PAD.X)) ev.add('reset'); if (hit(PAD.RB)) ev.add('gup'); if (hit(PAD.LB)) ev.add('gdown'); if (hit(PAD.UP)) ev.add('pit'); if (hit(PAD.RIGHT)) ev.add('tyre'); if (hit(PAD.LEFT)) ev.add('tyreB');
       const dir = d(PAD.UP) || ay < -.6 ? 'up' : d(PAD.DOWN) || ay > .6 ? 'down' : d(PAD.LEFT) || ax < -.6 ? 'left' : d(PAD.RIGHT) || ax > .6 ? 'right' : '';
       if (dir !== held) { held = dir; rep = .38; if (dir) ev.add(dir); } else if (dir && (rep -= dt) <= 0) { rep = .11; ev.add(dir); }
       prev = now;

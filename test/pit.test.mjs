@@ -1,0 +1,33 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { makeTrack } from '../src/track.js'; import * as P from '../src/physics.js'; import { makeRace, fieldSkills } from '../src/race.js'; import { KEYS, gripOf, bestFor, makeTyre, wearGrip, plan } from '../src/tyres.js';
+const T = makeTrack(), DT = P.DT;
+const run = (R, sec, each) => { for (let i = 0; i < sec / DT && !R.cars.every(c => c.done); i++) { R.step(DT); each?.(R.events.splice(0), R); } };
+test('each road has its own best tyre, and wear costs grip', () => {
+  assert.deepEqual([0, .4, 1].map(bestFor), ['S', 'I', 'W']); assert(gripOf('S', 0) > gripOf('M', 0) && gripOf('M', 0) > gripOf('H', 0));
+  const life = KEYS.map(k => makeTyre(k, 10, 1).life); assert(life[0] < life[1] && life[1] < life[2]);
+  for (let w = 0; w < 1.6; w += .1) assert(wearGrip(w + .1) <= wearGrip(w));
+});
+test('the plan stops for the right tyre when the road changes, and stays out for a last lap', () => {
+  const soak = plan({ tyre: makeTyre('S', 5, 1), left: 4, laps: 5, mode: 1, wetAt: () => 1 }); assert.equal(soak.stop, 0); assert.equal(soak.to, 'W');
+  assert.equal(plan({ tyre: makeTyre('M', 5, 1), left: 1, laps: 5, mode: 1, wetAt: () => 0 }).stop, null);
+});
+test('five dry laps: everyone stops, keeps the limit, changes compound and finishes', () => {
+  const R = makeRace(T, { laps: 5, weather: 'dry', cars: [...fieldSkills(.84, 7), .84].map((skill, i) => ({ team: i, skill, box: i })) }); let vmax = 0, hard = 0; const stops = [];
+  run(R, 760, ev => { for (const e of ev) { if (e.k === 'go4') stops.push(e.t); if (e.k === 'hit' && e.p > .5 && e.c.pit.on) hard++; assert.notEqual(e.k, 'pen'); } for (const c of R.cars) if (c.limit && T.rel(c.s) > T.pit.lim0 + 12) vmax = Math.max(vmax, c.speed); });
+  console.log({ stops: stops.map(t => +t.toFixed(1)), vmax: +(vmax * 3.6).toFixed(1), hard }); assert(R.cars.every(c => c.done && c.stops >= 1 && c.used.length >= 2)); assert(vmax * 3.6 < 84); assert(stops.every(t => t >= 2 && t < 14)); assert(hard < 3);
+});
+test('a player who asks for a stop is driven in, gets the chosen tyre and the wheel back', () => {
+  const R = makeRace(T, { laps: 3, weather: 'dry', wear: 1, tyre: 'M', cars: [{ team: 0, skill: null, box: 0 }] }), c = R.cars[0], mine = c.assist = { tc: 0, abs: 1, steer: .5, auto: true, brk: 1.2 }; assert.equal(c.tyre.k, 'M');
+  for (let i = 0; i < 20 / DT && R.phase === 'grid'; i++) R.step(DT); P.placeCar(c, T, T.startS - 420, T.lineAt(T.startS - 420), 25); c.ps = c.s; c.dist = T.length - 420; c.pit.want = true; c.pit.next = 'H'; const ks = [];
+  for (let i = 0; i < 70 / DT && !ks.includes('pitout'); i++) { if (!c.pit.on) { const q = T.at(c.s + 12, T.lineAt(c.s + 12)); const a = Math.atan2(q.y - c.y, q.x - c.x) - c.h; c.ctl.steer = Math.max(-1, Math.min(1, Math.atan2(Math.sin(a), Math.cos(a)) * 3)); c.ctl.throttle = c.speed < 22 ? .4 : 0; } R.step(DT); ks.push(...R.events.splice(0).map(e => e.k)); }
+  assert.deepEqual(['pitin', 'box', 'go4', 'pitout'].filter(k => ks.includes(k)).length, 4); assert.equal(c.tyre.k, 'H'); assert.equal(c.stops, 1); R.step(DT); assert.equal(c.assist, mine); assert(Math.abs(c.d) < 9);
+});
+test('the pit wall holds from both sides', () => {
+  for (const [d, v] of [[7, 4], [13, -4]]) { const c = P.makeCar(); P.placeCar(c, T, T.startS, d, 20); const h = c.h; for (let i = 0; i < 600; i++) { c.vx = 20 * Math.cos(h) - v * Math.sin(h); c.vy = 20 * Math.sin(h) + v * Math.cos(h); c.h = h; P.stepCar(c, T); if (T.zone[c.i] !== 2) break; } assert(d < 10 ? c.d < 9.7 : c.d > 10.5, `d ${c.d}`); }
+});
+test('a player may also drive in alone: limiter on, stop in the box, new tyres, drive out', () => {
+  const R = makeRace(T, { laps: 3, weather: 'dry', tyre: 'S', cars: [{ team: 0, skill: null, box: 4 }] }), c = R.cars[0], G = T.pit, b = G.boxAt(4), sm = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }; for (let i = 0; i < 20 / DT && R.phase === 'grid'; i++) R.step(DT);
+  P.placeCar(c, T, T.startS + G.a + 15, G.lane, 20); c.ps = c.s; c.dist = T.length + G.a + 15; c.pit.next = 'M'; const ks = []; let vmax = 0;
+  for (let i = 0; i < 60 / DT && !ks.includes('pitout'); i++) { const r = T.rel(c.s), L = 5 + c.speed * .4, y = q => c.stops ? G.path(q) + (G.box - G.lane) * (1 - sm((q - b - 3) / 23)) : G.lane + (G.box - G.lane) * sm((q - b + 30) / 25), q = T.at(c.s + L, y(r + L)), a = Math.atan2(q.y - c.y, q.x - c.x) - c.h; c.ctl.steer = Math.max(-1, Math.min(1, Math.atan2(Math.sin(a), Math.cos(a)) * 2.5)); const vt = c.stops ? 60 : Math.sqrt(8 * Math.max(0, b - r)); c.ctl.throttle = c.speed < vt ? 1 : 0; c.ctl.brake = c.speed > vt ? .5 : 0; if (r > G.lim0 + 12 && r < G.lim1 && c.d > 9) vmax = Math.max(vmax, c.speed); R.step(DT); ks.push(...R.events.splice(0).map(e => e.k)); }
+  assert.equal(c.pit.auto, false); assert(ks.includes('go4') && ks.includes('pitout'), ks.join()); assert.equal(c.tyre.k, 'M'); assert(vmax * 3.6 < 84, String(vmax * 3.6)); assert.equal(c.pen, 0);
+});

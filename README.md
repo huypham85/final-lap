@@ -13,6 +13,8 @@ Hanoi built this circuit for a 2020 Formula 1 race that was cancelled. I'm an F1
 - The 5.607 km, 23-turn layout, run anticlockwise, with My Dinh National Stadium, the pit building and the surrounding tower blocks
 - Dry, light rain, heavy rain and changeable weather. Water on the road changes grip, braking distances and how much you can see
 - 1 to 10 opponents, four difficulty levels, races from 1 to 20 laps, and free practice
+- Soft, medium, hard, intermediate and wet tyres that heat up and wear out. A dry race of 5 laps or more needs two different compounds
+- Pit stops: drive into the lane at 80 km/h, stop at your team's garage and a 16-person crew changes all four wheels
 - Tyre slip, downforce, slipstream and a battery boost, simulated 240 times a second
 - Optional steering assist, traction control, anti-lock brakes, automatic gearbox and racing line, plus adjustable brake power and response
 - Three cameras: chase, onboard and trackside
@@ -32,7 +34,7 @@ npm install
 npm run build
 ```
 
-Then open `dist/index.html`. The whole game is that one file, about 3 MB, and it works offline.
+Then open `dist/index.html`. The whole game is that one file, about 5 MB, and it works offline.
 
 ## Controls
 
@@ -45,6 +47,8 @@ Then open `dist/index.html`. The whole game is that one file, about 3 MB, and it
 | Gear up, gear down | RB, LB | E, Q |
 | Change camera | Y | C |
 | Look back | B | B |
+| Call or cancel a pit stop | D-pad up | F |
+| Choose the next tyres | D-pad left, right | T |
 | Return to track | X | R |
 | Pause | Menu | Esc |
 
@@ -55,15 +59,16 @@ Connect the controller by Bluetooth or cable, then press any button on it so the
 | File | What it does |
 |---|---|
 | `src/physics.js` | Tyres, engine, gearbox, aerodynamics, walls and contact |
-| `src/track.js` | Circuit shape, wall distances, racing line and standing water |
+| `src/tyres.js` | Tyre compounds, wear, temperature and pit strategy |
+| `src/track.js` | Circuit shape, pit lane, wall distances, racing line and standing water |
 | `src/ai.js`, `src/race.js` | Opponents, race rules, timing and weather |
-| `src/render/` | Cars, city, crowd, rain and spray, drawn with [three.js](https://threejs.org) |
+| `src/render/` | Cars, pit crew, garages, grandstands, city, rain and spray, drawn with [three.js](https://threejs.org) |
 | `src/audio.js` | Engine, tyre and rain sounds, all synthesised |
 | `src/ui.js`, `src/input.js` | Menus, race display, keyboard and gamepad |
 
-The cars, buildings and liveries are generated in code. The road, grass, concrete and trees come from scans, listed in [`src/tex/SOURCES.md`](src/tex/SOURCES.md) and packed into the built file.
+The cars, buildings and liveries are generated in code. The road, grass, concrete and trees come from scans, listed in [`src/tex/SOURCES.md`](src/tex/SOURCES.md). The pit crew and the crowd start from MakeHuman figures, listed in [`src/people/SOURCES.md`](src/people/SOURCES.md). All of it is packed into the built file.
 
-`npm test` runs the simulation without graphics. It checks that the AI laps cleanly in every weather, that a slow-reacting player can finish a lap, and that no building stands on the road.
+`npm test` runs the simulation without graphics. It checks that the AI laps cleanly in every weather, that a slow-reacting player can finish a lap, that cars can stop for tyres and rejoin, and that no building stands on the road.
 
 ## How close is it to the real circuit?
 
@@ -75,6 +80,6 @@ The code is under the [MIT License](LICENSE). It does not cover the map data, th
 
 ## Credits
 
-Circuit and city map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [ODbL](https://opendatacommons.org/licenses/odbl/). Scanned surfaces and trees are from [Poly Haven](https://polyhaven.com), under CC0. The typeface is Titillium Web, under the SIL Open Font License.
+Circuit and city map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [ODbL](https://opendatacommons.org/licenses/odbl/). Scanned surfaces and trees are from [Poly Haven](https://polyhaven.com), under CC0. The people are made with [MakeHuman](https://static.makehumancommunity.org) and its CC0 assets. The typeface is Titillium Web, under the SIL Open Font License.
 
 This is a fan project. It is not affiliated with or endorsed by Formula 1, the FIA, the Hanoi Circuit or any team. Team names belong to their owners.

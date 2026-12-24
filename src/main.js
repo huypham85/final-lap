@@ -1,10 +1,10 @@
 import { scansReady } from './render/scans.js';
 import * as THREE from 'three';
 import { makeTrack, mod } from './track.js'; import { DT } from './physics.js'; import { makeRace, fieldSkills, LEVELS, WEATHER } from './race.js'; import { TEAMS } from './teams.js';
-import { makeWorld, LAMP_GAP } from './render/world.js'; import { makeCarModel, poseCar, fitTyres, setEnv, wheelScreen } from './render/car.js'; import { makeSpray, makeRain, makePost } from './render/fx.js';
-import { canBrake, makeInput } from './input.js'; import { makeAudio } from './audio.js'; import { makeUI, fmt } from './ui.js';
+import { makeWorld, LAMP_GAP } from './render/world.js'; import { makeCarModel, poseCar, fitTyres, warmTyres, setEnv, wheelScreen } from './render/car.js'; import { makeSpray, makeRain, makePost } from './render/fx.js';
+import { COMP } from './tyres.js'; import { canBrake, makeInput } from './input.js'; import { makeAudio } from './audio.js'; import { makeUI, fmt } from './ui.js';
 
-const DEF = { team: 0, rivals: 10, level: 1, laps: 3, weather: 'heavy', steerA: 1, tc: 1, abs: 1, brk: 1.2, bite: 2, brakeKey: 'KeyS', auto: 1, line: 0, sens: 3, rumble: 80, gfx: 'auto', fx: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1, volume: 70, cam: 0, hanoi: {} };
+const DEF = { team: 0, rivals: 10, level: 1, laps: 3, weather: 'heavy', tyre: 'auto', wear: 1, steerA: 1, tc: 1, abs: 1, brk: 1.2, bite: 2, brakeKey: 'KeyS', auto: 1, line: 0, sens: 3, rumble: 80, gfx: 'auto', fx: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1, volume: 70, cam: 0, hanoi: {} };
 const store = { get() { try { return JSON.parse(localStorage.getItem('vongcuoi') || '{}'); } catch { return {}; } }, set(v) { try { localStorage.setItem('vongcuoi', JSON.stringify(v)); } catch {} } };
 const cfg = { ...DEF, ...store.get() }; if (!TEAMS[cfg.team]) cfg.team = 0; if (!canBrake(String(cfg.brakeKey))) cfg.brakeKey = DEF.brakeKey; if (cfg.best || cfg.bests) { delete cfg.best; delete cfg.bests; } if (!WEATHER.some(w => w[1] === cfg.weather)) cfg.weather = 'heavy';
 const save = () => store.set(cfg), clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -31,18 +31,20 @@ async function boot() {
   function pause(n) { paused = true; input.stopRumble(); ui.pauseNote(n); ui.show('pause'); }
   document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'race' && !paused && !me.done) pause(''); });
 
-  function applyCfg() { if (me) me.assist = { tc: cfg.tc, abs: cfg.abs, steer: cfg.steerA, auto: !!cfg.auto, brk: cfg.brk }; W.U.uLine.value = state === 'race' && cfg.line ? 1 : 0; resize(); }
-  function setCars() { models.forEach(m => m.visible = false); race.cars.forEach(c => { c.model = models[TEAMS.indexOf(c.team)]; c.model.visible = true; fitTyres(c.model, race.weather); }); spray.clear(); camS.init = false; }
+  function applyCfg() { if (me) me[me.kept ? 'kept' : 'assist'] = { tc: cfg.tc, abs: cfg.abs, steer: cfg.steerA, auto: !!cfg.auto, brk: cfg.brk }; W.U.uLine.value = state === 'race' && cfg.line ? 1 : 0; resize(); }
+  function setCars() { models.forEach(m => m.visible = false); race.cars.forEach(c => { c.model = models[TEAMS.indexOf(c.team)]; c.model.visible = true; fitTyres(c.model, c.tyre.k); }); spray.clear(); camS.init = false; }
   const others = n => TEAMS.filter((_, i) => i !== cfg.team).slice(0, n);
   // menu: the chosen car on pole with the rest of the grid lined up behind it
   function startMenu(keep) {
     state = 'menu'; paused = false; rep = null; me = null; document.body.dataset.rep = 0; input.stopRumble();
-    race = makeRace(T, { laps: 9, weather: cfg.weather === 'change' ? 'light' : cfg.weather, cars: [TEAMS[cfg.team], ...others(cfg.rivals)].map(team => ({ team, skill: .8 })) }); race.cars.forEach(c => { c.prev = c.cur = null; }); setCars(); applyCfg(); if (!keep) { fade = 1; ui.show('menu'); shotT = 0; }
+    race = makeRace(T, { laps: 9, weather: cfg.weather === 'change' ? 'light' : cfg.weather, cars: [TEAMS[cfg.team], ...others(cfg.rivals)].map(team => ({ team, skill: .8, box: TEAMS.indexOf(team) })) }); race.cars.forEach(c => { c.prev = c.cur = null; }); setCars(); applyCfg(); if (!keep) { fade = 1; ui.show('menu'); shotT = 0; }
   }
-  function startRace(f) { audio.start(); free = f; state = 'race'; paused = false; rep = null; rec = []; doneT = 0; document.body.dataset.rep = 0; const mine = { team: TEAMS[cfg.team], skill: null }; race = makeRace(T, { laps: cfg.laps, free, weather: cfg.weather, cars: free ? [mine] : [...others(cfg.rivals).map((team, i) => ({ team, skill: fieldSkills(LEVELS[cfg.level][1], cfg.rivals)[i] })), mine] }); me = race.cars.find(c => c.human); setCars(); applyCfg(); acc = 0; fade = 1; ui.initRace(race); ui.pauseNote(''); ui.show('race'); input.poll(.016, 0); }
+  function startRace(f) { audio.start(); free = f; state = 'race'; paused = false; rep = null; rec = []; doneT = 0; document.body.dataset.rep = 0; const mine = { team: TEAMS[cfg.team], skill: null, box: cfg.team }; race = makeRace(T, { laps: cfg.laps, free, wear: cfg.wear, tyre: cfg.tyre, weather: cfg.weather, cars: free ? [mine] : [...others(cfg.rivals).map((team, i) => ({ team, skill: fieldSkills(LEVELS[cfg.level][1], cfg.rivals)[i], box: TEAMS.indexOf(team) })), mine] }); me = race.cars.find(c => c.human); setCars(); applyCfg(); acc = 0; fade = 1; ui.initRace(race); ui.pauseNote(''); ui.show('race'); input.poll(.016, 0); told = -9; if (race.rule) ui.msg('Dry race: fit two different tyre compounds', '', 5000); }
+  // pit wall radio: one call a lap, when a stop now is the quickest way home
+  let told = -9; const padD = () => input.device === 'pad' ? 'D-pad ↑' : 'F'; function radio() { const c = me, p = c.pit; if (free || c.done || p.on || p.want || c.lapT.length === told || c.dist < 0) return; const r = T.rel(c.s); if (r > -2600 && r < -500 && Math.floor(clock * 2) !== radio.n) { radio.n = Math.floor(clock * 2); const a = race.advise(c); if (a.stop === 0) { told = c.lapT.length; ui.msg(`Pit this lap for ${COMP[a.to].name}s? Press ${padD()}`, 'call', 5200); audio.blip(620, .12, .07); } } }
 
   // --- pose: what the renderer needs, same shape live and in replay
-  const snap = c => ({ x: c.x, y: c.y, h: c.h, vx: c.vx, vy: c.vy, st: c.steer, sp: [...c.spinA], p: c.body.p, r: c.body.r, hv: c.body.h, v: c.speed, rpm: c.rpm, thr: c.throttle, brk: c.brake, s: c.s, d: c.d, wat: Math.max(c.waterAt[2], c.waterAt[3]), slip: Math.max(...c.slip), rough: c.surf.filter(k => k === 1).length * .25 + c.surf.filter(k => k === 2).length * .16, ax: c.ax, ay: c.ay, id: c.id, model: c.model });
+  const snap = c => ({ x: c.x, y: c.y, h: c.h, vx: c.vx, vy: c.vy, st: c.steer, sp: [...c.spinA], p: c.body.p, r: c.body.r, hv: c.body.h, v: c.speed, rpm: c.rpm, thr: c.throttle, brk: c.brake, s: c.s, d: c.d, wat: Math.max(c.waterAt[2], c.waterAt[3]), slip: Math.max(...c.slip), rough: c.surf.filter(k => k === 1).length * .25 + c.surf.filter(k => k === 2).length * .16, ax: c.ax, ay: c.ay, id: c.id, model: c.model, ty: c.tyre.k, sv: c.svc ? clamp(c.svc.t / c.svc.dur, .001, .999) : 0, tf: c.svc ? c.svc.from : c.tyre.k, tt: c.svc && c.svc.k ? c.tyre.k : c.pit.to || c.tyre.k, bx: c.pit.on && !c.pit.served && c.pit.to && T.pit.boxAt(c.box) - T.rel(c.s) < 175 || c.svc ? c.box : -1 });
   const mix = (a, b, t) => { const o = { ...b }; for (const k of ['x', 'y', 'st', 'p', 'r', 'hv', 'v', 'rpm', 'thr', 'vx', 'vy', 'ax', 'ay']) o[k] = lerp(a[k], b[k], t); o.h = a.h + wrap(b.h - a.h) * t; o.sp = a.sp.map((s, i) => { let d = b.sp[i] - s; if (d < -3000) d += 6283.18530718; return s + d * t; }); return o; };
   function springs(c, dt) { const b = c.body, tp = clamp(c.ax * .0013, -.03, .02), tr = clamp(c.ay * .0013, -.035, .035), rough = c.surf.reduce((a, k) => a + (k === 1 ? 1 : k === 2 ? .7 : 0), 0) / 4 * clamp(c.speed / 25, 0, 1); b.vp += ((tp - b.p) * 420 - b.vp * 26) * dt + (Math.random() - .5) * rough * .05; b.vr += ((tr - b.r) * 420 - b.vr * 26) * dt + (Math.random() - .5) * rough * .06; b.p += b.vp * dt; b.r += b.vr * dt; b.h = -Math.min(.022, c.speed * c.speed * 3.2e-6) + (Math.random() - .5) * rough * .008; }
 
@@ -71,8 +73,10 @@ async function boot() {
     const sh = cfg.fx ? sm(35, 90, p.v) * .004 + p.rough * .035 + (me?.hit || 0) * .05 : 0, r = () => (Math.random() - .5) * sh; let g;
     if (mode === 'menu') g = menuCam(p, dt);
     else if (mode === 'tv' || mode === 'show') g = tvCam(p, o, dt, mode === 'show');
+    // the stop itself: a camera on the pit wall side, across the nose
+    else if (mode === 'chase' && p.sv) { const cs = Math.cos(p.h), sn = Math.sin(p.h), a = 5.9 - p.sv * .8, l = -4.7; if (!camS.box) camS.init = false; camS.box = true; g = { pos: V(p.x + cs * a - sn * l, 2.05, -(p.y + sn * a + cs * l)), look: V(p.x + cs * .1, .55, -(p.y + sn * .1)), fov: 50, hard: 1, tv: 1 }; }
     else if (mode === 'pod') { camS.g = lerp(camS.init ? camS.g || 0 : 0, cfg.fx && !back ? clamp(-p.ax / 45, -.35, 1) : 0, 1 - Math.exp(-dt * 11)); const h = p.h + (back ? Math.PI : 0), cs = Math.cos(p.h), sn = Math.sin(p.h), f = (back ? -1.0 : -.2) + camS.g * .13; g = { pos: V(p.x + cs * f, 1.2 + p.hv - camS.g * .035, -(p.y + sn * f)), look: V(p.x + Math.cos(h) * 14 + cs * f, back ? .3 : -.9 - camS.g * .75, -(p.y + Math.sin(h) * 14 + sn * f)), fov: 72 + 9 * sm(20, 90, p.v) - 3 * Math.max(0, camS.g), hard: 1, roll: -p.r * .7 }; }
-    else { const vh = p.v > 4 ? Math.atan2(p.vy, p.vx) : p.h, rev = p.v > 4 && Math.cos(vh - p.h) < 0; const th = p.h + (rev ? 0 : clamp(wrap(vh - p.h), -.6, .6) * .55); if (!camS.init) camS.h = th; camS.h += wrap(th - camS.h) * (1 - Math.exp(-dt * 9)); const h = camS.h + (back ? Math.PI : 0), D = 5.9 + clamp((camS.ax = camS.init ? camS.ax + (p.ax - camS.ax) * (1 - Math.exp(-dt * 3.5)) : p.ax) * .03, -.95, .3), cs = Math.cos(h), sn = Math.sin(h); g = { pos: V(p.x - cs * D, 1.95, -(p.y - sn * D)), look: V(p.x + cs * 6, .75, -(p.y + sn * 6)), fov: 60 + 16 * sm(15, 92, p.v), hard: 1 }; }
+    else { if (camS.box) { camS.box = false; camS.init = false; } const vh = p.v > 4 ? Math.atan2(p.vy, p.vx) : p.h, rev = p.v > 4 && Math.cos(vh - p.h) < 0; const th = p.h + (rev ? 0 : clamp(wrap(vh - p.h), -.6, .6) * .55); if (!camS.init) camS.h = th; camS.h += wrap(th - camS.h) * (1 - Math.exp(-dt * 9)); const h = camS.h + (back ? Math.PI : 0), D = 5.9 + clamp((camS.ax = camS.init ? camS.ax + (p.ax - camS.ax) * (1 - Math.exp(-dt * 3.5)) : p.ax) * .03, -.95, .3), cs = Math.cos(h), sn = Math.sin(h); g = { pos: V(p.x - cs * D, 1.95, -(p.y - sn * D)), look: V(p.x + cs * 6, .75, -(p.y + sn * 6)), fov: 60 + 16 * sm(15, 92, p.v), hard: 1 }; }
     const k = camS.init ? 1 - Math.exp(-dt * (g.tv ? 45 : 30)) : 1; camS.look.lerp(g.look, g.hard ? 1 : k); camS.fov += (g.fov - camS.fov) * (camS.init ? 1 - Math.exp(-dt * 7) : 1);
     cam.position.copy(g.pos); cam.position.y += r(); cam.position.x += r() * .6; cam.up.set(0, 1, 0); cam.lookAt(camS.look); if (g.roll) cam.rotateZ(g.roll); if (cfg.fx && !g.tv && mode !== 'menu') { const q = clock, a = (mode === 'pod' ? .0026 : .0017) * sm(20, 92, p.v); cam.rotateX(a * (Math.sin(q * 33.1) * .6 + Math.sin(q * 51.7 + 1) * .5 + Math.sin(q * 19.3 + 2) * .5)); cam.rotateZ(a * .7 * (Math.sin(q * 27.7) + Math.sin(q * 41.3 + 3) * .6)); }
     if (Math.abs(cam.fov - camS.fov) > .01) { cam.fov = camS.fov; cam.updateProjectionMatrix(); }
@@ -106,6 +110,13 @@ async function boot() {
       if (e.k === 'light' && state === 'race') audio.blip(420, .16, .1, 'square'); if (e.k === 'go' && state === 'race') { audio.blip(840, .5, .1, 'square'); input.rumble(.7, .7); }
       if (e.k === 'hit' && me && (e.c === me || e.o === me)) { audio.thud(e.p); input.rumble(1, 1); }
       if (e.k === 'lap' && me && e.c === me) { const b0 = cfg.hanoi[race.weather], pb = !b0 || e.t < b0; if (pb) { cfg.hanoi = { ...cfg.hanoi, [race.weather]: e.t }; save(); } if (!me.done) { if (!free && me.lapT.length === race.laps - 1) ui.msg('Final lap', '', 2600); else ui.msg(pb ? 'Personal best ' + fmt(e.t) : fmt(e.t), pb ? 'good' : ''); } }
+      if (e.c === me && me) {
+        if (e.k === 'pitin') ui.msg(me.pit.auto ? 'Pit entry, driving is automatic' : 'Pit entry, limiter at 80', '', 2600);
+        if (e.k === 'box') { audio.gun(.18); audio.gun(.3); audio.gun(me.svc.dur - .55); audio.gun(me.svc.dur - .42); input.rumble(.4, .8); }
+        if (e.k === 'go4') { ui.msg(`${e.t.toFixed(1)} s, ${COMP[me.tyre.k].name} tyres on`, 'good', 3000); audio.blip(940, .25, .1, 'square'); }
+        if (e.k === 'pitout' && !e.stop && !me.done) ui.msg('No stop made', 'warn', 2200);
+        if (e.k === 'pen') ui.msg(`${e.why}: +${e.t} s`, 'warn', 4000);
+      }
       if (e.k === 'finish' && e.c === me) { doneT = clock; const w = race.order().indexOf(me); ui.msg(w ? 'You finished ' + ui.ord(w + 1) : 'You won', w ? '' : 'good', 3400); input.rumble(.5, .5); }
       if (e.k === 'sky' && state === 'race' && !me.done) ui.msg(e.up ? 'Rain is starting' : 'Rain is easing', '', 3000);
       if (e.k === 'finish' && ui.screen === 'result') ui.result(race);
@@ -124,6 +135,8 @@ async function boot() {
         if (I.ev.has('camera')) { cfg.cam = (cfg.cam + 1) % 3; save(); ui.msg(['Chase', 'Onboard', 'Trackside'][cfg.cam], '', 1100); }
         if (I.ev.has('reset') && !me.done && race.phase === 'race') { race.reset(me); me.prev = null; camS.init = false; }
         if (I.ev.has('gup')) me.ctl.up = true; if (I.ev.has('gdown')) me.ctl.down = true;
+        if (I.ev.has('pit') && !me.done && !me.pit.on) { me.pit.want = !me.pit.want; ui.msg(me.pit.want ? 'Pit at the end of this lap' : 'Staying out', '', 1800); audio.blip(me.pit.want ? 780 : 440, .08); }
+        if ((I.ev.has('tyre') || I.ev.has('tyreB')) && !me.done && !(me.pit.on && me.pit.served)) { const o = ['auto', ...Object.keys(COMP)], n = o[(o.indexOf(me.pit.next) + (I.ev.has('tyre') ? 1 : o.length - 1)) % o.length]; me.pit.next = n; if (me.pit.on) me.pit.to = race.nextFor(me); audio.blip(560, .04, .04); }
       }
     } else { const s = ui.screen; ui.nav(I.ev); if (s !== ui.screen) I.ev.clear(); }
     if (me && !me.done && !paused) { me.ctl.steer = I.steer; me.ctl.throttle = I.throttle; me.ctl.brake = I.brake; me.ctl.boost = I.boost; }
@@ -131,7 +144,7 @@ async function boot() {
     else if (!paused) {
       clock += dt; acc += dt;
       while (acc >= DT) { acc -= DT; const last = acc < DT; if (last) race.cars.forEach(c => { c.prev = snap(c); }); race.step(DT); race.cars.forEach(c => { springs(c, DT); if (last) c.cur = snap(c); }); }
-      handle(race.events.splice(0));
+      handle(race.events.splice(0)); if (state === 'race') radio();
     }
     let P = race.cars.map(c => c.cur ? mix(c.prev || c.cur, c.cur, clamp(acc / DT, 0, 1)) : snap(c));
     if (state === 'race' && !paused && !rep && race.phase === 'race' && !free) { if (!rec.length || clock - rec[rec.length - 1].t > .03) rec.push({ t: clock, P, sky: race.sky }); while (rec[0].t < clock - 40) rec.shift(); }
@@ -141,7 +154,8 @@ async function boot() {
     const mode = state === 'menu' ? 'menu' : rep ? 'show' : me.done ? 'tv' : ['chase', 'pod', 'tv'][cfg.cam], fi = me ? P.findIndex(p => p.id === me.id) : 0, foc = P[fi]; let oth = null, od = 1e9; for (const p of P) if (p !== foc) { const d = Math.hypot(p.x - foc.x, p.y - foc.y); if (d < od) { od = d; oth = p; } }
     const g = camera(foc, oth, dt, mode, I.back && state === 'race' && !rep && !paused);
     if (mode === 'menu' && innerWidth / innerHeight > 1.15) cam.setViewOffset(innerWidth, innerHeight, -innerWidth * .17, 0, innerWidth, innerHeight); else if (cam.view?.enabled) cam.clearViewOffset();
-    P.forEach((p, i) => { p.on = poseCar(p.model, { x: p.x, y: p.y, h: p.h, steer: p.st, spin: p.sp, pitch: p.p, roll: p.r, heave: p.hv, v: p.v }, clock + i * .13, sky.wet, W.lampOf(p.s), mode === 'menu' ? clock * .035 : -(p.s - T.startS) / LAMP_GAP * Math.PI / 4); if (!paused && mode !== 'menu') throwSpray(p, dt, i === fi, p.on, sky.wet); const cd = Math.hypot(p.x - cam.position.x, p.y + cam.position.z); for (const m of p.model.userData.fine) m.visible = cd < 30; });
+    { W.pit.update(P.filter(p => p.bx >= 0).map(p => ({ t: p.bx, sv: p.sv, from: p.tf, to: p.tt })), paused ? 0 : dt, cam.position, sky.wet); }
+    P.forEach((p, i) => { fitTyres(p.model, p.ty); p.on = poseCar(p.model, { x: p.x, y: p.y, h: p.h, steer: p.st, spin: p.sp, pitch: p.p, roll: p.r, heave: p.hv, v: p.v, sv: p.sv }, clock + i * .13, sky.wet, W.lampOf(p.s), mode === 'menu' ? clock * .035 : -(p.s - T.startS) / LAMP_GAP * Math.PI / 4); if (!paused && mode !== 'menu') throwSpray(p, dt, i === fi, p.on, sky.wet); const cd = Math.hypot(p.x - cam.position.x, p.y + cam.position.z); for (const m of p.model.userData.fine) m.visible = cd < 30; });
     // the road shader lights and shades the five cars nearest the camera
     const near = [...P].sort((a, b) => Math.hypot(a.x - cam.position.x, a.y + cam.position.z) - Math.hypot(b.x - cam.position.x, b.y + cam.position.z)); for (let i = 0; i < 5; i++) { const p = near[i]; if (p) { W.U.uCar.value[i].set(p.x, -p.y, Math.cos(p.h), Math.sin(p.h)); W.U.uTail.value[i].set(p.x - Math.cos(p.h) * 2.9, -(p.y - Math.sin(p.h) * 2.9), p.on ? 1 : .03, 0); } else { W.U.uCar.value[i].set(1e5, 1e5, 1, 0); W.U.uTail.value[i].set(1e5, 1e5, 0, 0); } }
     W.key.target.position.set(foc.x, 0, -foc.y); W.key.position.set(foc.x - 9, 26, -foc.y + 11); if (mode === 'pod') { const c = race.cars[fi]; wheelScreen(foc.model, c.gear < 0 ? 'R' : c.gear, foc.v * 3.6, clamp((foc.rpm - 6000) / 5600, 0, 1)); }
@@ -154,7 +168,7 @@ async function boot() {
     draw();
   }
   function draw() { renderer.shadowMap.needsUpdate = false; W.road.visible = W.ground.visible = rain.mesh.visible = false; W.noRefl.forEach(m => m.visible = false); W.refl.scale.y = -1; W.refl.updateMatrixWorld(true); renderer.setRenderTarget(rRT); renderer.clear(); renderer.render(W.scene, cam); renderer.setRenderTarget(null); W.refl.scale.y = 1; W.refl.updateMatrixWorld(true); W.noRefl.forEach(m => m.visible = true); W.road.visible = W.ground.visible = true; rain.mesh.visible = rainOn; W.key.castShadow = !low; renderer.shadowMap.needsUpdate = !low; post.comp.render(); }
-  startMenu(); resize(); step(.016, 16); renderer.compile(W.scene, cam); requestAnimationFrame(t => { lastT = t; frame(t); });
+  warmTyres(); startMenu(); resize(); step(.016, 16); renderer.compile(W.scene, cam); requestAnimationFrame(t => { lastT = t; frame(t); });
   window.__vc = { draw, sees, posts, camS,  resume() { paused = false; ui.show('race'); }, get clock() { return clock; },  get race() { return race; }, get me() { return me; }, cfg, ui, cam, renderer, step, startRace, get scale() { return scale; }, get ft() { return ft; }, showResult, T, input, W, post, spray };
 }
 boot().catch(e => { console.error(e); document.getElementById('loadT').textContent = 'The game could not load: ' + e.message; });
