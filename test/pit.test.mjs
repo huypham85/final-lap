@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { makeTrack } from '../src/track.js'; import * as P from '../src/physics.js'; import { makeRace, fieldSkills } from '../src/race.js'; import { KEYS, gripOf, bestFor, makeTyre, wearGrip, plan } from '../src/tyres.js';
+import { makeTrack } from '../src/track.js'; import * as P from '../src/physics.js'; import { makeDriver } from '../src/ai.js'; import { makeRace, fieldSkills } from '../src/race.js'; import { KEYS, gripOf, bestFor, makeTyre, wearGrip, plan } from '../src/tyres.js';
 const T = makeTrack(), DT = P.DT;
 const run = (R, sec, each) => { for (let i = 0; i < sec / DT && !R.cars.every(c => c.done); i++) { R.step(DT); each?.(R.events.splice(0), R); } };
 test('each road has its own best tyre, and wear costs grip', () => {
@@ -33,4 +33,18 @@ test('a player may also drive in alone: limiter on, stop in the box, new tyres, 
 });
 test('worn tyres are felt: grip falls faster and faster as the tread goes', () => {
   const g = [1, .5, .25, 0].map(left => wearGrip(1.25 * (1 - left))); assert.equal(g[0], 1); assert(g[1] > .95 && g[1] < .98); assert(g[2] < .9); assert(g[3] < .75); assert(wearGrip(3) >= .5);
+});
+// F pressed far too late, flat out on the Las Vegas straight: once this left the car against the pit wall for good
+test('a call made too late never strands the car: the stop comes a lap later and the wheel is given back', () => {
+  const V = makeTrack('vegas'), G = V.pit;
+  for (const [r0, v, d, wear] of [[G.r0 + 15, 76, 0, 'dry'], [G.r0 - 20, 76, -4, 'wet'], [G.r0 + 15, 61, 4, 'wet'], [G.r0 - 120, 88, 0, 'dry']]) {
+    const R = makeRace(V, { laps: 4, weather: wear, wear: 0, tyre: wear === 'wet' ? 'W' : 'M', safety: 0, cars: [{ team: 0, skill: null, box: 3 }] }), c = R.cars[0], go = makeDriver(V, .9); for (let i = 0; i < 20 / DT && R.phase === 'grid'; i++) R.step(DT);
+    P.placeCar(c, V, V.startS + r0, d, v); c.ps = c.s; c.dist = V.length + r0; c.assist = { tc: 2, abs: 2, steer: 1, auto: true, brk: 1 }; c.pit.want = true; let wall = 0, still = 0;
+    for (let i = 0; i < 150 / DT && !c.stops; i++) { if (!(c.pit.on && c.pit.auto)) go(c, [], DT); R.step(DT); if (c.pit.on && c.d < 9.9 && V.zone[c.i] === 2) wall += DT; still = c.speed < 1 && !c.svc ? still + DT : 0; assert(still < 6, `stuck at ${V.rel(c.s).toFixed(0)}`); }
+    assert.equal(c.stops, 1, `asked at ${r0}`); assert(wall < .1);
+  }
+});
+test('a car spun in the pit entry is put straight and still makes its stop', () => {
+  const R = makeRace(T, { laps: 4, weather: 'wet', wear: 0, tyre: 'W', safety: 0, cars: [{ team: 0, skill: null, box: 3 }] }), c = R.cars[0]; for (let i = 0; i < 20 / DT && R.phase === 'grid'; i++) R.step(DT);
+  P.placeCar(c, T, T.startS + T.pit.a + 8, T.pit.lane + 1, 0); c.h += Math.PI / 2; c.ps = c.s; c.dist = T.length + T.pit.a + 8; c.pit.want = true; c.pit.on = c.pit.auto = true; c.pit.to = 'I'; for (let i = 0; i < 40 / DT && !c.stops; i++) R.step(DT); assert.equal(c.stops, 1);
 });

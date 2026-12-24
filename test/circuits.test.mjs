@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { makeTrack } from '../src/track.js'; import { CIRCUITS } from '../src/circuits.js'; import { makeCar, placeCar, stepCar } from '../src/physics.js'; import { makeDriver } from '../src/ai.js'; import { makeRace } from '../src/race.js';
+import { makeTrack, outline } from '../src/track.js'; import { CIRCUITS } from '../src/circuits.js'; import { makeCar, placeCar, stepCar } from '../src/physics.js'; import { makeDriver } from '../src/ai.js'; import { makeRace } from '../src/race.js';
 for (const V of CIRCUITS) {
   test(`${V.id}: right length, corners in order, walls clear of the road`, () => {
     const T = makeTrack(V.id); assert.ok(Math.abs(T.length - V.length) < 12, String(T.length)); assert.equal(V.turn.length, V.turns);
@@ -16,3 +16,7 @@ for (const V of CIRCUITS) {
     while (n++ < 240 * 900 && !R.cars.every(c => c.done)) R.step(1 / 240); assert.ok(R.cars.every(c => c.done && c.stops >= 1), R.cars.map(c => c.stops).join());
   });
 }
+test('Hanoi leads the calendar, and every circuit has a country and an outline to show', () => {
+  assert.equal(CIRCUITS[0].id, 'hanoi'); assert.equal(CIRCUITS[0].country, 'Vietnam');
+  for (const c of CIRCUITS) { assert(c.country && /^[a-z]{2}$/.test(c.flag), c.id); const o = outline(c.id); assert(o.pts.length > 1500 && o.start >= 0 && o.pts.every(p => p.every(Number.isFinite)), c.id); }
+});

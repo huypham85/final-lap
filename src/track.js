@@ -41,6 +41,10 @@ function shape(CONTROL) {
   r = resample(r.pts, STEP); return resample(r.pts, STEP);
 }
 
+// just the outline, for the circuit picker: points, and where the start line crosses
+const drawn = {};
+export function outline(id) { const V = circuit(id); return drawn[V.id] ??= (() => { const h = V.id === 'hanoi', p = shape(h ? layout(60) : V.pts).pts, [x, y] = h ? [158, -344] : V.line; let k = 0, e = 1e9; p.forEach((q, i) => { const d = (q[0] - x) ** 2 + (q[1] - y) ** 2; if (d < e) { e = d; k = i; } }); return { pts: p, start: k }; })(); }
+
 export function makeTrack(id = 'hanoi') {
   const V = circuit(id), hanoi = V.id === 'hanoi'; let far = 60, r;
   if (hanoi) for (let q = 0; q < 6; q++) { r = shape(layout(far)); far += (LENGTH - r.total) / 2; }

@@ -15,7 +15,7 @@ export function makeInput(cfg) {
   const I = { device: 'kb', padName: '', connected: false, steer: 0, throttle: 0, brake: 0, boost: false, back: false, ev: new Set(), capture: null, onLost: null, onFound: null, onDevice: null };
   const set = () => ({ steer: 0, throttle: 0, brake: 0, boost: false, back: false, ev: new Set() }); I.kb = set(); I.gp = set(); I.two = false;
   const setDev = d => { if (I.device !== d) { I.device = d; I.onDevice?.(d); } };
-  addEventListener('keydown', e => { if (I.capture) { e.preventDefault(); if (!e.repeat) I.capture(e.code); return; } if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault(); if (!e.repeat || I.menu) pressed.add(e.code); keys.add(e.code); setDev('kb'); });
+  addEventListener('keydown', e => { if (I.capture) { e.preventDefault(); if (!e.repeat) I.capture(e.code); return; } if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault(); const ok = e.code === 'Enter' || e.code === 'Space'; if (ok && I.menu && e.target?.closest?.('.list')) e.preventDefault(); /* or the browser clicks the button as well */ if (!e.repeat || I.menu && !ok) pressed.add(e.code); keys.add(e.code); setDev('kb'); });
   addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
   addEventListener('pointerdown', () => setDev('kb'));
   addEventListener('gamepadconnected', e => { I.connected = true; I.padName = e.gamepad.id; I.onFound?.(e.gamepad.id); });

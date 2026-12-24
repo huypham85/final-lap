@@ -30,9 +30,9 @@ async function boot() {
     change: k => { save(); if (/^(num|hel|c1|c2|c3|vis)[12]$/.test(k)) { looks(); shotT = 0; return; } if (k === 'track') return pickTrack(); if (['team', 'team2', 'players', 'weather', 'rivals'].includes(k) && state === 'menu') startMenu(true); applyCfg(); },
   }, input, audio);
   ui.initMap(T); ui.venue(T.venue, cfg.best);
-  // --- another circuit: the menu shows its name at once, and builds it when the choice has settled
+  // --- another circuit: the menu shows its name at once, then builds it
   let settle = 0; const loaded = () => T.venue.id === cfg.track;
-  function pickTrack() { clearTimeout(settle); ui.venue(circuit(cfg.track), cfg.best); if (!loaded()) settle = setTimeout(() => loadTrack(), 900); }
+  function pickTrack() { clearTimeout(settle); ui.venue(circuit(cfg.track), cfg.best); if (!loaded()) settle = setTimeout(() => loadTrack(), 60); }
   async function loadTrack(then) {
     clearTimeout(settle); if (!loaded()) { document.getElementById('loadT').textContent = 'Building ' + circuit(cfg.track).name; document.body.dataset.building = 1; await new Promise(r => setTimeout(r, 60)); swapTrack(); delete document.body.dataset.building; } then?.();
   }
@@ -178,6 +178,7 @@ async function boot() {
       if (e.k === 'pitin') msg(c.pit.auto ? 'Pit entry, driving is automatic' : 'Pit entry, limiter at 80', '', 2600);
       if (e.k === 'box' && c.svc) { audio.gun(.18); audio.gun(.3); audio.gun(c.svc.dur + c.svc.work - .55); audio.gun(c.svc.dur + c.svc.work - .42); buzz(p, .4, .8); }
       if (e.k === 'go4') { msg(`${e.t.toFixed(1)} s, ${COMP[c.tyre.k].name} tyres on`, 'good', 3000); audio.blip(940, .25, .1, 'square'); }
+      if (e.k === 'pitmiss' && !c.done) msg('Missed the pit entry. Pit next lap', 'warn', 3200);
       if (e.k === 'pitout' && !e.stop && !c.done) msg('No stop made', 'warn', 2200);
       if (e.k === 'limit') { msg(e.n < 3 ? `Track limits: warning ${e.n} of 3` : 'Track limits: last warning, next is +5 s', 'warn', 3200); audio.blip(330, .12, .08, 'square'); }
       if (e.k === 'giveback') { msg('No overtaking. Give the place back', 'warn', 6000); audio.blip(330, .2, .09, 'square'); }
@@ -200,7 +201,7 @@ async function boot() {
         if (ev.has('camera')) { cfg[p.cam] = (cfg[p.cam] + 1) % 3; save(); p.hud.msg(['Chase', 'Onboard', 'Trackside'][cfg[p.cam]], '', 1100); }
         if (ev.has('reset') && live && race.phase === 'race') { race.reset(c); c.prev = null; p.eye.init = false; }
         if (ev.has('gup')) c.ctl.up = true; if (ev.has('gdown')) c.ctl.down = true;
-        if (ev.has('pit') && live && !c.pit.on) { c.pit.want = !c.pit.want; p.hud.msg(c.pit.want ? 'Pit at the end of this lap' : 'Staying out', '', 1800); audio.blip(c.pit.want ? 780 : 440, .08); }
+        if (ev.has('pit') && live && !c.pit.on) { c.pit.want = !c.pit.want; p.hud.msg(!c.pit.want ? 'Staying out' : race.pitLate(c) ? 'Too late to pit now. Pit next lap' : 'Pit at the end of this lap', '', 1800); audio.blip(c.pit.want ? 780 : 440, .08); }
         if ((ev.has('tyre') || ev.has('tyreB')) && live && !(c.pit.on && c.pit.served)) { const o = ['auto', ...Object.keys(COMP)], n = o[(o.indexOf(c.pit.next) + (ev.has('tyre') ? 1 : o.length - 1)) % o.length]; c.pit.next = n; if (c.pit.on) c.pit.to = race.nextFor(c); audio.blip(560, .04, .04); }
       }
     } else { const s = ui.screen; ui.nav(I.ev); if (s !== ui.screen) { I.ev.clear(); I.kb.ev.clear(); I.gp.ev.clear(); } }

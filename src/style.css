@@ -4,9 +4,9 @@
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 #shade{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .25s;background:linear-gradient(90deg,#060708e6 0,#060708b3 26%,#06070800 52%)}
 body:not([data-screen=race]):not([data-screen=load]) #shade{opacity:1}
-body[data-screen=settings] #shade,body[data-screen=controls] #shade,body[data-screen=result] #shade,body[data-screen=quali] #shade{background:linear-gradient(90deg,#060708f2 0,#060708e6 42%,#06070800 74%)}
+body[data-screen=circuit] #shade{background:#060708e0}body[data-screen=settings] #shade,body[data-screen=controls] #shade,body[data-screen=result] #shade,body[data-screen=quali] #shade{background:linear-gradient(90deg,#060708f2 0,#060708e6 42%,#06070800 74%)}
 .panel{position:fixed;left:4em;top:50%;transform:translateY(-50%);width:23em;display:none;max-height:calc(100vh - 8em);overflow:auto;scrollbar-width:none}.panel.wide{width:33em}
-body[data-screen=rules] #rules,body[data-screen=driver] #driver,body[data-screen=quali] #quali,body[data-screen=menu] #menu,body[data-screen=settings] #settings,body[data-screen=controls] #controls,body[data-screen=pause] #pause,body[data-screen=result] #result{display:block}
+body[data-screen=circuit] #circuit,body[data-screen=rules] #rules,body[data-screen=driver] #driver,body[data-screen=quali] #quali,body[data-screen=menu] #menu,body[data-screen=settings] #settings,body[data-screen=controls] #controls,body[data-screen=pause] #pause,body[data-screen=result] #result{display:block}
 h1{font-size:4.7em;line-height:.92;font-weight:700;font-style:italic;letter-spacing:-.035em;text-transform:uppercase;margin-bottom:.16em}.venue{font-size:1.2em;font-weight:600;margin-bottom:1.25em;display:flex;gap:1em}.venue span{color:var(--dim);font-weight:400}.credit{color:var(--dim);font-size:.88em;margin-bottom:.9em}h2{font-size:2.5em;line-height:1.05;font-weight:700;letter-spacing:-.015em;margin-bottom:.45em}
 .hint{color:var(--dim);min-height:2.8em;margin-top:.8em;max-width:34em}#pause .hint,#controls>.hint{min-height:0;margin:0 0 1em}#pauseN:empty{display:none}
 .list{display:flex;flex-direction:column}.list.across{flex-direction:row;gap:.6em}.list.across button{flex:1;justify-content:center}
@@ -40,3 +40,11 @@ body[data-split=h] #map{left:16.4em}#who{text-decoration:none;font-weight:700;ba
 #menuN{min-height:0;margin:0 0 .8em;color:var(--yellow)}#menuN:empty{display:none}
 @media(max-width:760px){.panel,.panel.wide{left:1.2em;right:1.2em;width:auto}#shade{background:#060708a6!important}#keys{left:1.4em;flex-wrap:wrap;gap:.8em}#map{width:8.5em;height:6em}#dash{width:12em;height:12em}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.flag{width:1.65em;height:1.1em;border-radius:2px;flex:none;box-shadow:0 0 0 1px #ffffff26}.list .side{gap:.5em}.list .side u{pointer-events:none}
+#circuit{width:min(64em,calc(100vw - 8em))}#cirL{display:grid;grid-template-columns:1fr 1fr;gap:.9em}
+#cirL .card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:1.4em;padding:1.1em 1.3em;min-height:12em;font-size:1em;background:#ffffff12;border-radius:5px;justify-content:stretch}#cirL .card:hover{background:#ffffff20}#cirL .card.on{background:var(--ink)}
+.trk{width:100%;height:10em}.trk path{fill:none;stroke:currentColor;stroke-width:3.4;stroke-linejoin:round}.trk .st{stroke:var(--hi);stroke-width:4}.ci{display:flex;flex-direction:column;gap:.35em;justify-content:center;min-width:0}.cc{display:flex;gap:.55em;align-items:center;font-weight:600;color:var(--dim)}.ci b{font-size:1.75em;line-height:1.08;font-weight:700;letter-spacing:-.015em;text-wrap:balance}.cs{font-weight:400;color:var(--dim)}.cs i{display:inline-block;width:.9em}.card.on .cc,.card.on .cs{color:#3b4148}
+#cirL .card.now{box-shadow:inset 0 0 0 2px var(--hi)}#cirL .back{grid-column:1/-1;justify-self:start;min-width:9em}
+@media (max-width:720px),(max-aspect-ratio:1/1){#circuit{left:1.2em;width:calc(100vw - 2.4em)}#cirL{grid-template-columns:1fr}#cirL .card{min-height:8em}.trk{height:7em}}
+.venue{flex-wrap:wrap;row-gap:0;white-space:nowrap}
+.on .flag{box-shadow:0 0 0 1px #00000038}

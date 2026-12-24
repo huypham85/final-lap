@@ -24,6 +24,7 @@ export function wing(span, f, n = 20) { // f(t in -1..1) -> [leading x, y, chord
 const box = (w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => { const g = new THREE.BoxGeometry(w, h, d); g.rotateX(rx); g.rotateY(ry); g.rotateZ(rz); g.translate(x, y, z); return g; };
 function rod(a, b, r = .012, flat = 3.2) { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), L = d.length(); d.normalize(); const g = new THREE.CylinderGeometry(r, r, L, 10); g.scale(flat, 1, 1); const X = new THREE.Vector3(1, 0, 0).addScaledVector(d, -d.x).normalize(), Z = new THREE.Vector3().crossVectors(X, d); g.applyMatrix4(new THREE.Matrix4().makeBasis(X, d, Z)); g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); return g; }
 function plate(pts, t, axis, bev = .005) { const s = new THREE.Shape(); s.moveTo(...pts[0]); if (pts.curve) s.splineThru(pts.slice(1).map(p => new THREE.Vector2(...p))); else pts.slice(1).forEach(p => s.lineTo(...p)); const g = new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: bev > 0, bevelSize: bev, bevelThickness: bev, bevelSegments: 1, curveSegments: 12 }); if (axis === 'y') g.rotateX(Math.PI / 2); return g; }
+export const HALO = [[-.32, .73, .34], [-.12, .84, .335], [.12, .9, .315], [.4, .925, .235], [.58, .925, .09], [.6, .925, 0], [.58, .925, -.09], [.4, .925, -.235], [.12, .9, -.315], [-.12, .84, -.335], [-.32, .73, -.34]]; // centre line of the bar, right to left
 const tube = (pts, r, n = 40) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), n, r, 10);
 export function merge(gs) { return mergeGeometries(gs.map(g => { const q = g.index ? g.toNonIndexed() : g.clone(); for (const k of Object.keys(q.attributes)) if (k !== 'position' && k !== 'normal') q.deleteAttribute(k); return q; })); }
 const both = f => [1, -1].flatMap(f);
@@ -81,7 +82,7 @@ export function buildParts() {
     loft([[.78, .688, .1, .012, 2.4], [.6, .7, .2, .016, 2.6], [.2, .716, .245, .018, 3], [-.12, .722, .22, .018, 3], [-.2, .722, .14, .012, 2.6]]),
   ]);
   s.pad = merge([tube([[.42, .71, .25], [.15, .74, .262], [-.12, .77, .22], [-.2, .79, 0], [-.12, .77, -.22], [.15, .74, -.262], [.42, .71, -.25]], .042)]);
-  s.halo = merge([tube([[-.32, .73, .34], [-.12, .84, .335], [.12, .9, .315], [.4, .925, .235], [.58, .925, .09], [.6, .925, 0], [.58, .925, -.09], [.4, .925, -.235], [.12, .9, -.315], [-.12, .84, -.335], [-.32, .73, -.34]], .03, 72), rod([.6, .92, 0], [.86, .66, 0], .016, 2.2)]);
+  s.halo = merge([tube(HALO, .03, 72), rod([.6, .92, 0], [.86, .66, 0], .016, 2.2)]);
   s.steer = merge([box(.03, .15, .27, .5, .72, 0, 0, 0, .35), ...both(q => tube([[.5, .66, .12 * q], [.485, .72, .15 * q], [.48, .78, .13 * q]], .017, 10)), ...both(q => { const g = new THREE.SphereGeometry(.05, 12, 10); g.scale(1, 1.25, .8); g.translate(.47, .73, .152 * q); return g; }), ...both(q => rod([.44, .7, .15 * q], [.12, .62, .22 * q], .042, 1.1))]);
   const hel = new THREE.SphereGeometry(.142, 40, 28); hel.scale(1.14, 1.03, .94); hel.translate(.06, .815, 0); chin(hel); s.helmet = hel;
   const vis = new THREE.SphereGeometry(.1455, 36, 12, Math.PI * .6, Math.PI * .8, Math.PI * .36, Math.PI * .2); vis.scale(1.14, 1.03, .94); vis.translate(.0615, .815, 0); chin(vis); s.visor = vis;

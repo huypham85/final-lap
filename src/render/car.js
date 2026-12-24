@@ -1,4 +1,4 @@
-import { COMP } from '../tyres.js';
+import { haloSign } from './halo.js'; import { COMP } from '../tyres.js';
 import * as THREE from 'three'; import { SCAN } from './scans.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'; import { SPEC } from '../physics.js'; import { buildParts, merge } from './car-geo.js'; import AO from './ao.js'; import { COLOURS, DESIGNS, VISORS, paintHelmet, paintVisor } from './helmet.js';
 const FONT = '"Titillium Web", sans-serif', X0 = -2.6, LX = 5.5, HY = 1.1, LZ = 2.0;
@@ -114,6 +114,7 @@ export function makeCarModel(team, size = 1536) {
   for (const m of [mats.helmet, mats.visor]) { m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight=min(outgoingLight,vec3(1.1));\n#include <opaque_fragment>'); }; m.customProgramCacheKey = () => 'helmet'; }
   for (const k in mats) { const m = new THREE.Mesh(P[k], mats[k]); m.castShadow = true; m.receiveShadow = true; m.name = k; body.add(m); }
   const sc = document.createElement('canvas'); sc.width = 128; sc.height = 64; const st = new THREE.CanvasTexture(sc); st.colorSpace = THREE.SRGBColorSpace; const screen = new THREE.Mesh(new THREE.PlaneGeometry(.115, .058), new THREE.MeshBasicMaterial({ map: st, color: 0xcccccc })); screen.position.set(.481, .735, 0); screen.rotation.set(0, -Math.PI / 2, 0); screen.rotateX(-.35); body.add(screen);
+  const sign = haloSign(); body.add(sign);
   const led = new THREE.MeshBasicMaterial({ color: new THREE.Color(4.5, 4.9, 5.4) }); const leds = new THREE.Mesh(P.led, led); body.add(leds);
   const tailM = new THREE.MeshBasicMaterial({ color: 0xff0000 }), tail = new THREE.Mesh(P.tail, tailM); body.add(tail);
   tailM.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvL=position;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vL;').replace('#include <map_fragment>', 'vec2 lg=vec2(vL.z,vL.y-.275)*vec2(50.,45.);float lw=length(fwidth(lg));float ld=smoothstep(.42,.2,length(fract(lg)-.5));diffuseColor.rgb*=mix(.1+1.5*ld,.5,smoothstep(.35,1.1,lw));'); };
@@ -121,7 +122,7 @@ export function makeCarModel(team, size = 1536) {
   const rubber = new THREE.MeshStandardMaterial({ roughness: .5, side: THREE.DoubleSide }), rimM = new THREE.MeshStandardMaterial({ map: rimTexture(team), roughness: .35, metalness: .65 }), lipM = new THREE.MeshStandardMaterial({ color: 0x17181b, roughness: .35, metalness: .8, side: THREE.DoubleSide });
   smear(rubber, 0, 'q+=texture2D(map,vMapUv+vec2(k*uSp/6.283,0.));'); smear(rimM, 1, 'float a=k*uSp,c=cos(a),s=sin(a);vec2 p=vMapUv-.5;q+=texture2D(map,mat2(c,s,-s,c)*p+.5);');
   const wheels = [0, 1, 2, 3].map(i => { const f = i < 2, q = P.wheel[f ? 0 : 1], hub = new THREE.Group(), s = new THREE.Group(); hub.position.set(f ? SPEC.a : -SPEC.b, SPEC.R, (i % 2 ? 1 : -1) * SPEC.tw); hub.add(s); for (const m of [new THREE.Mesh(q.g, rubber), new THREE.Mesh(q.d, rimM), new THREE.Mesh(q.lip, lipM)]) { m.castShadow = m.receiveShadow = true; s.add(m); } g.add(hub); return { h: hub, s }; });
-  const env = [...Object.values(mats), rubber, rimM, lipM]; g.userData = { num: team.num, team, size, mats, leds, body, wheels, tailM, spun, rubber, U, env, fine: [screen, ...body.children.filter(m => m.name === 'visor'), ...wheels.map(w => w.s.children[2])], screen: { c: sc, t: st, last: '' } }; setLook(g, null); return g;
+  const env = [...Object.values(mats), sign.material, rubber, rimM, lipM]; g.userData = { num: team.num, team, size, mats, leds, body, wheels, tailM, spun, rubber, U, env, fine: [screen, sign, ...body.children.filter(m => m.name === 'visor'), ...wheels.map(w => w.s.children[2])], screen: { c: sc, t: st, last: '' } }; setLook(g, null); return g;
 }
 // number and helmet: a player's own, or the team's when look is null
 export function setLook(g, look) {

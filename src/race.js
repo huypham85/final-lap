@@ -34,22 +34,29 @@ export function makeRace(T, { cars, laps, free, quali = null, damage = 0, safety
   R.cars.forEach(c => { let k = tyre; if (!c.human || k === 'auto') { const w = R.sky.wet; k = bestFor(w); if (!free && laps > 2 && w < .15) { let best = 1e9; for (const j of ['S', 'M', 'H']) { const p = plan({ tyre: makeTyre(j, span, wear), left: laps, laps: span, mode: wear, wetAt: () => w }).cost + (c.human ? 0 : (Math.random() - .5) * 7); if (p < best) { best = p; k = j; } } } } setTyre(c, k, quali ? 1 : .85); });
   // a team has one box: while the other car stands in it, wait behind
   R.queue = c => c.rivals.some(o => o.box === c.box && !o.out && (o.svc || (o.pit.on && !o.pit.served && o.dist > c.dist)));
+  // too fast and too close to slow down for the way in: that chance has gone, the next one is a lap away
+  const tooLate = (c, r) => r > T.pit.r0 + 25 || c.speed ** 2 - 21.7 ** 2 > 2 * 22 * T.grip * c.tg * Math.max(1, T.pit.lim0 - 4 - r);
+  R.pitLate = c => { const r = T.rel(c.s); return r > -1200 && r < 0 && tooLate(c, r); };
   function pitStep(c, dt) {
     const p = c.pit, r = T.rel(c.s), z = T.zone[c.i], b = T.pit.boxAt(c.box), auto = !c.human || p.auto || c.done;
     // the crew chief decides once a lap, well before the way in
     if (!c.human && !c.done && !free && !p.on) { if (r > -900 && r < -700 && c.dist > 0 && !p.seen) { p.seen = true; const a = R.advise(c); p.want = a.stop === 0 || needsWork(c) || (R.neutral?.kind === 'sc' && a.stop != null && Math.random() < .75); if (p.want) p.to = a.to; } else if (needsWork(c) && !p.want && c.dist > 0 && c.dist < (laps - .3) * T.length) { p.want = true; p.to = null; } if (r > 0) p.seen = false; }
     if (!p.on && !c.done) {
       // a fast approach has to brake for the lane before the way in even begins
-      const v0 = 21.7 ** 2 + 16 * T.grip * c.tg * (T.pit.lim0 - 4 - T.pit.r0), into = p.want && r > T.pit.r0 - Math.max(0, c.speed ** 2 - v0) / (16 * T.grip * c.tg) - 10 && r < T.pit.r0 + 25 && c.u > 3, there = z === 2 && c.d > 10.1;
+      const v0 = 21.7 ** 2 + 16 * T.grip * c.tg * (T.pit.lim0 - 4 - T.pit.r0), into = p.want && r > T.pit.r0 - Math.max(0, c.speed ** 2 - v0) / (16 * T.grip * c.tg) - 10 && !tooLate(c, r) && c.u > 3, there = z === 2 && c.d > 10.1;
       if (into || there) { Object.assign(p, { on: true, served: false, t0: R.t, fined: false }); if (c.human) { p.auto = p.want; p.to = R.nextFor(c); } else p.to ??= R.nextFor(c); R.events.push({ k: 'pitin', c }); }
     }
+    // slid past the way in and now beside the pit wall on the track: give the wheel back and keep the call for the next lap
+    if (p.on && !p.served && z === 2 && c.d < 9.9) { Object.assign(p, { on: false, want: true, slow: 0 }); R.events.push({ k: 'pitmiss', c }); }
     c.limit = p.on && r > T.pit.lim0 && r < T.pit.lim1 && c.d > 9 ? T.pit.speed : 0;
     if (!p.on) return;
     if (c.limit && c.human && !p.auto && !p.fined && c.speed > T.pit.speed + 1.6 && r < T.pit.lim0 + 12) { p.fined = true; c.pen += 5; R.events.push({ k: 'pen', c, t: 5, why: 'Speeding in the pit lane' }); }
     const queue = !p.served && R.queue(c); if (!p.served && !queue && c.speed < 1 && Math.abs(r - b) < (auto ? 7 : 2.6) && Math.abs(c.d - T.pit.box) < (auto ? 3.5 : 1.9)) { p.served = true; c.svc = { from: c.tyre.k, t: 0, a: 0, work: repair(c), dur: 2.1 + Math.random() * .9 + (Math.random() < .07 ? 1.6 : 0), k: 0 }; R.events.push({ k: 'box', c }); }
+    // spun on the way in or out and facing a wall: put it back in the lane, once there is room
+    if (auto && !c.svc && !queue) { p.jam = c.speed < 1 && Math.abs(r - b) > 7 ? (p.jam || 0) + dt : 0; if (p.jam > 2.5 && c.rivals.every(o => o.gone || Math.abs(T.rel(o.s) - r) > 9)) { P.placeCar(c, T, c.s, T.pit.path(r), 0); c.ps = c.s; c.wrong = 0; p.jam = 0; } }
     // knocked past the box: drive on and try again next lap
     if (auto && !p.served && z === 2) { p.slow = c.speed < 1 && !queue ? (p.slow || 0) + dt : 0; if (p.slow > 3) p.served = p.missed = true; }
-    if (r > T.pit.r1 - 4 || (r > T.pit.b && c.d < 7) || (!z && (r > 0 || r < T.pit.r0 - 320))) { R.events.push({ k: 'pitout', c, stop: p.served && !p.missed }); Object.assign(p, { on: false, want: !!p.missed, to: p.missed ? p.to : null, missed: false, slow: 0 }); }
+    if (r > T.pit.r1 - 4 || (r > T.pit.b && c.d < 7) || (!z && (r > 0 || r < T.pit.r0 - 320))) { R.events.push({ k: 'pitout', c, stop: p.served && !p.missed }); Object.assign(p, { on: false, want: !!p.missed, to: p.missed ? p.to : null, missed: false, slow: 0, jam: 0 }); }
   }
   // a new nose takes about eight seconds, a rear wing longer; the wheels wait for them
   const repair = c => !c.dmg ? 0 : (c.dmg.wing[0] + c.dmg.wing[1] > .12 ? 6.5 + Math.random() * 2 : 0) + (c.dmg.rear > .3 ? 9 + Math.random() * 3 : 0);

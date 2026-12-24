@@ -9,3 +9,8 @@ test('brake key: free keys only, any choice brakes, boost keeps a key', async ()
   key('keydown', 'ShiftLeft'); assert.deepEqual(hold(), [0, true]); key('keyup', 'ShiftLeft'); key('keydown', 'ArrowDown'); assert.equal(hold()[0], 1); key('keyup', 'ArrowDown');
   cfg.brakeKey = 'KeyJ'; key('keydown', 'KeyS'); assert.equal(hold()[0], 0); key('keyup', 'KeyS'); key('keydown', 'KeyJ'); assert.equal(hold()[0], 1);
 });
+test('Enter on a menu button counts once: the browser must not click it too, and holding it does not repeat', async () => {
+  const on = {}; globalThis.addEventListener = (n, f) => (on[n] ||= []).push(f); const { makeInput } = await import('../src/input.js'); const I = makeInput({ bite: 2, sens: 3, rumble: 0, brakeKey: 'Space' }); I.menu = true; let stopped = 0, seen = 0;
+  const press = (code, repeat) => on.keydown.forEach(f => f({ code, repeat, target: { closest: () => ({}) }, preventDefault() { stopped++; } })); for (const rep of [false, true, true]) { press('Enter', rep); I.poll(1 / 60, 0); if (I.kb.ev.has('ok')) seen++; }
+  assert.equal(stopped, 3); assert.equal(seen, 1);
+});
