@@ -9,7 +9,7 @@ export function weatherAt(kind, dir, p) {
 }
 // a field with a spread of pace, quickest at the front; the player starts last
 export const fieldSkills = (level, n) => Array.from({ length: n }, (_, i) => level + (n > 1 ? .035 - .11 * i / (n - 1) : 0));
-export function makeRace(T, { cars, laps, free, wear = 1, tyre = 'auto', weather = 'heavy', dir = Math.random() < .5 ? 1 : -1 }) { // cars: [{team, skill|null}] in grid order
+export function makeRace(T, { cars, laps, free, wear = 1, limits: strict = 1, tyre = 'auto', weather = 'heavy', dir = Math.random() < .5 ? 1 : -1 }) { // cars: [{team, skill|null}] in grid order
   const R = { L: T.length, t: -1, phase: 'grid', lights: 0, wait: 0, laps, free, cars: [], best: null, events: [], impact: 0 };
   R.cars = cars.map((d, i) => { const c = P.makeCar(); P.placeCar(c, T, free ? T.startS - 260 : T.startS - 10.9 - i * 8, free ? T.lineAt(T.startS - 260) : i % 2 ? -2.8 : 2.8, free ? 45 : 0); Object.assign(c, { team: d.team, id: i, human: d.skill == null, box: d.box ?? i % 11, stops: 0, pen: 0, strikes: 0, off: false, back: 0, bump: -9, taste: Array.from({ length: 24 }, () => (Math.random() - .5) * 5), used: [], stints: [], svc: null, pit: { on: false, want: false, to: null, next: 'auto', auto: true, served: false, seen: false, side: 0 }, drive: makeDriver(T, d.skill ?? .85), dist: free ? -260 : -10.9 - i * 8, ps: c.s, lapT: [], lapStart: 0, sec: [], secN: 0, secStart: 0, secBest: [], marks: [], done: false, total: 0, wrong: 0, prev: null, body: { p: 0, r: 0, h: 0, vp: 0, vr: 0 } }); if (!c.human) c.assist = { tc: 2, abs: 2, steer: 1, auto: true }; return c; });
   R.cars.forEach(c => { c.rivals = R.cars.filter(o => o !== c); });
@@ -47,7 +47,7 @@ export function makeRace(T, { cars, laps, free, wear = 1, tyre = 'auto', weather
   // track limits: three warnings, then 5 s each time all four wheels go over the white line.
   // One trip counts once, until the car has been back for a second; being knocked off is forgiven.
   function limits(c, dt) {
-    if (free || c.done || c.pit.on) return;
+    if (free || !strict || c.done || c.pit.on) return;
     if (!c.wide) { c.back += dt; if (c.back > 1) c.off = false; return; }
     c.back = 0; if (c.off || c.speed < 12) return; c.off = true; if (R.t - c.bump < 2.5) return;
     if (++c.strikes <= 3) R.events.push({ k: 'limit', c, n: c.strikes }); else { c.pen += 5; R.events.push({ k: 'pen', c, t: 5, why: 'Track limits' }); }

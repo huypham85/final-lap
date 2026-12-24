@@ -22,6 +22,7 @@ test('a car knocked off by a rival is not to blame', () => {
   P.placeCar(a, T, FAR, 0, 40); P.placeCar(b, T, FAR + 1, 1.8, 40); b.vx += T.TY[b.i] * 4; b.vy -= T.TX[b.i] * 4; a.ps = a.s; b.ps = b.s; R.step(DT); assert(R.events.some(e => e.k === 'hit' && e.o)); R.events.length = 0;
   P.placeCar(b, T, FAR + 200, 0, 40); b.ps = b.s; assert.equal(hold(R, 8.2, 1).length, 0); hold(R, 0, 3); assert.equal(hold(R, 8.2, 1).length, 1);
 });
+test('the rule can be switched off', () => { const R = start({ limits: 0 }); for (let i = 0; i < 5; i++) assert.equal(wide(R).length, 0); assert.equal(R.cars[0].pen, 0); });
 test('an overheated tyre wears faster, a working one does not', () => {
   for (const t of [.3, .8, 1.2, 1.5]) assert.equal(wearHeat(t), 1); assert(wearHeat(2) > 1.3 && wearHeat(3) > wearHeat(2)); assert(wearHeat(20) < 3); assert(heatGrip(1.5) === 1 && heatGrip(2) < 1);
   // the same slide on a cool and an overheated set
