@@ -15,7 +15,7 @@ const torque = rpm => { const x = (rpm - 9300) / 9300; return 590 * Math.max(0, 
 export function makeCar() {
   return { speed: 0, u: 0, v: 0, x: 0, y: 0, h: 0, vx: 0, vy: 0, r: 0, w: [0, 0, 0, 0], ax: 0, ay: 0, steer: 0, gear: 1, rpm: 4000, shiftT: 0, sinceShift: 9, revT: 0, slip: [0, 0, 0, 0], kap: [0, 0, 0, 0], load: [0, 0, 0, 0], surf: [0, 0, 0, 0], waterAt: [0, 0, 0, 0],
     i: -1, s: 0, d: 0, tow: 0, tcOn: 0, absOn: 0, hit: 0, throttle: 0, brake: 0, grip: 1, spinA: [0, 0, 0, 0],
-    valve: 1, batt: 1, boosting: 0, ctl: { boost: false, steer: 0, throttle: 0, brake: 0, up: false, down: false }, assist: { tc: 1, abs: 1, steer: 1, auto: true } };
+    valve: 1, batt: 1, boosting: 0, ctl: { boost: false, steer: 0, throttle: 0, brake: 0, up: false, down: false }, assist: { tc: 1, abs: 1, steer: 1, auto: true, brk: 1 } };
 }
 export function placeCar(c, T, s, d, v = 0) {
   const p = T.at(s, d); Object.assign(c, { speed: v, u: v, v: 0, tow: 0, x: p.x, y: p.y, h: p.h, vx: v * p.tx, vy: v * p.ty, r: 0, ax: 0, ay: 0, steer: 0, gear: 1, rpm: 4000, shiftT: 0, revT: 0, sinceShift: 9, hit: 0 });
@@ -113,6 +113,8 @@ export function stepCar(c, T, dt = DT) {
     const dw = dt * Tb / D; w = Math.abs(w) <= dw ? 0 : w - Math.sign(w) * dw; c.w[k] = w; c.spinA[k] = (c.spinA[k] + w * dt) % 6283.18530718;
     let Fx = clamp(Cx * (w * S.R - px) / V0, -mu * Fz, mu * Fz), Fy = -F0 * sy;
     c.kap[k] = (w * S.R - px) / V0; c.slip[k] = rho;
+    // brake power aid: more stopping force for the same slip, so locking and turn-in feel unchanged
+    if (Fx < 0 && px > 1) Fx *= 1 + ((A.brk || 1) - 1) * Math.min(1, brk * 4);
     Fx -= roll * Fz * clamp(px / 2, -1, 1);
     const bx = f ? Fx * cd - Fy * sd : Fx, by = f ? Fx * sd + Fy * cd : Fy;
     FX += bx; FY += by; MZ += lx * by - ly * bx;

@@ -14,7 +14,7 @@ Hanoi built this circuit for a 2020 Formula 1 race that was cancelled. I'm an F1
 - Dry, light rain, heavy rain and changeable weather. Water on the road changes grip, braking distances and how much you can see
 - 1 to 10 opponents, four difficulty levels, races from 1 to 20 laps, and free practice
 - Tyre slip, downforce, slipstream and a battery boost, simulated 240 times a second
-- Optional steering assist, traction control, anti-lock brakes, automatic gearbox and racing line
+- Optional steering assist, traction control, anti-lock brakes, automatic gearbox and racing line, plus adjustable brake power and response
 - Three cameras: chase, onboard and trackside
 
 | | |

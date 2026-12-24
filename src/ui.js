@@ -14,6 +14,8 @@ export function makeUI(cfg, teams, act, input, audio) {
       pick('Steering assist', 'steerA', [['Off', 0], ['Medium', .5], ['Full', 1]], 'Catches the car when the rear slides. Turn it off to hold the car entirely yourself.'),
       pick('Traction control', 'tc', [['Off', 0], ['Low', 1], ['High', 2]], 'Cuts power when the rear tyres spin. Without it, squeeze the trigger gently in the wet.'),
       pick('Anti-lock brakes', 'abs', [['Off', 0], ['Low', 1], ['High', 2]], 'Releases a wheel that is about to lock, so the car still turns under braking.'),
+      pick('Brake power', 'brk', [['Realistic', 1], ['Strong', 1.2], ['Very strong', 1.4]], 'How hard the car stops at full pedal. Rivals always brake at Realistic.'),
+      pick('Brake response', 'bite', [['Soft', 1], ['Normal', 2], ['Sharp', 3]], 'Sharp bites as soon as you touch the trigger or key. Soft is easier to modulate.'),
       pick('Gearbox', 'auto', [['Automatic', 1], ['Manual', 0]], 'Manual uses RB and LB on the pad, E and Q on the keyboard.'),
       pick('Racing line', 'line', onoff, 'Painted on the road: green for throttle, amber to get ready, red to brake.'),
       range('Steering sensitivity', 'sens', 1, 5, 1, '', 'Low is calm around the centre. High turns in quickly.'),

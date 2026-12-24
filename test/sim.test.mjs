@@ -40,3 +40,9 @@ test('upshifts keep pulling: no limiter chatter, no hole in the drive', () => {
     for (let i = 0; i < 240 * 9; i++) { P.stepCar(c, W); const a = (c.speed - pv) / P.DT / 9.81; pv = c.speed; if (i > 120) { if (Math.abs(a - prev) > .3 && c.sinceShift > .1) jumps++; if (c.sinceShift < .1 && c.gear <= 4) worst = Math.min(worst, a / ref); else ref = a; } prev = a; if (c.gear !== last) { gears.push(c.gear); last = c.gear; } }
     assert(gears.every((g, i) => g === i + 2), `gear hunting ${gears}`); assert.equal(jumps, 0, `wet ${wet} tc ${tc}: ${jumps} jumps`); assert(worst > .5, `wet ${wet} tc ${tc}: drive falls to ${worst.toFixed(2)}`); }
 });
+
+test('brake power shortens the stop and stays stable while turning', () => {
+  const stop = (brk, steer) => { const [c, W] = at(280 / 3.6); c.assist.brk = brk; c.ctl.brake = 1; c.ctl.steer = steer; const x0 = c.x, y0 = c.y; let slide = 0; run(c, W, 20, () => { if (c.speed > 10) slide = Math.max(slide, Math.abs(Math.atan2(c.v, c.u))); return c.speed > .5; }); return { d: Math.hypot(c.x - x0, c.y - y0), slide }; };
+  const r = [1, 1.2, 1.4].map(b => [stop(b, 0), stop(b, .5)]); console.log('brake power', r.map(([a, b]) => `${a.d.toFixed(0)}m, turning ${b.d.toFixed(0)}m slide ${b.slide.toFixed(2)}`).join(' | '));
+  assert(r[1][0].d < r[0][0].d * .9); assert(r[2][0].d < r[1][0].d * .92); for (const [, t] of r) assert(t.slide < .3);
+});

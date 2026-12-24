@@ -3,6 +3,9 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, VIEW: 8, MENU: 9, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 export function deadzone(v, dz = .09) { const a = Math.abs(v); return a < dz ? 0 : Math.sign(v) * Math.min(1, (a - dz) / (.97 - dz)); }
 export const curve = (v, sens) => Math.sign(v) * Math.abs(v) ** (2.1 - sens * .25); // sens 1..5
+// brake pedal, bite 1..3: how much braking the first part of the trigger gives, and how fast the key gets there
+export const pedal = (v, bite) => v ** [1.25, .85, .55][bite - 1];
+const KEY = [5, 10, 20];
 export function makeInput(cfg) {
   const keys = new Set(), pressed = new Set(); let prev = [], kSteer = 0, kThr = 0, kBrk = 0, rep = 0, held = '';
   const I = { device: 'kb', padName: '', connected: false, steer: 0, throttle: 0, brake: 0, boost: false, back: false, ev: new Set(), onLost: null, onFound: null, onDevice: null };
@@ -19,7 +22,7 @@ export function makeInput(cfg) {
     if (P('Enter', 'Space')) ev.add('ok'); if (P('Escape')) { ev.add('cancel'); ev.add('pause'); } if (P('KeyP')) ev.add('pause'); if (P('KeyC')) ev.add('camera'); if (P('KeyR')) ev.add('reset'); if (P('KeyE')) ev.add('gup'); if (P('KeyQ')) ev.add('gdown'); pressed.clear();
     // keyboard: ease in, quicker back to centre, gentler at speed
     const ks = (K('ArrowLeft', 'KeyA') ? 1 : 0) - (K('ArrowRight', 'KeyD') ? 1 : 0), rate = ks === 0 || ks * kSteer < 0 ? 7 : 4.2 - 2.2 * clamp(speed / 80, 0, 1);
-    kSteer += clamp(ks - kSteer, -rate * dt, rate * dt); kThr += clamp((K('ArrowUp', 'KeyW') ? 1 : 0) - kThr, -9 * dt, 5 * dt); kBrk += clamp((K('ArrowDown', 'KeyS') ? 1 : 0) - kBrk, -9 * dt, 5 * dt);
+    kSteer += clamp(ks - kSteer, -rate * dt, rate * dt); kThr += clamp((K('ArrowUp', 'KeyW') ? 1 : 0) - kThr, -9 * dt, 5 * dt); kBrk += clamp((K('ArrowDown', 'KeyS') ? 1 : 0) - kBrk, -12 * dt, KEY[cfg.bite - 1] * dt);
     let st = kSteer, th = kThr, br = kBrk, bo = K('Space', 'ShiftLeft', 'ShiftRight'), bk = K('KeyB');
     const p = pad(); I.pad = p || null;
     if (p) {
@@ -29,7 +32,7 @@ export function makeInput(cfg) {
       const dir = d(PAD.UP) || ay < -.6 ? 'up' : d(PAD.DOWN) || ay > .6 ? 'down' : d(PAD.LEFT) || ax < -.6 ? 'left' : d(PAD.RIGHT) || ax > .6 ? 'right' : '';
       if (dir !== held) { held = dir; rep = .38; if (dir) ev.add(dir); } else if (dir && (rep -= dt) <= 0) { rep = .11; ev.add(dir); }
       prev = now;
-      if (I.device === 'pad') { st = -curve(deadzone(ax), cfg.sens); th = clamp((v(PAD.RT) - .03) / .95, 0, 1); br = clamp((v(PAD.LT) - .03) / .95, 0, 1) ** 1.25; bo = d(PAD.A); bk = d(PAD.B); }
+      if (I.device === 'pad') { st = -curve(deadzone(ax), cfg.sens); th = clamp((v(PAD.RT) - .03) / .95, 0, 1); br = pedal(clamp((v(PAD.LT) - .03) / .95, 0, 1), cfg.bite); bo = d(PAD.A); bk = d(PAD.B); }
     }
     I.steer = st; I.throttle = th; I.brake = br; I.boost = bo; I.back = bk; return I;
   };
