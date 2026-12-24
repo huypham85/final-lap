@@ -57,13 +57,14 @@ function dress(mat, U, kind) {
         {vec2 p=abs(n.z)>.5?vO.xy:vO.xz;float a=texture2D(uCn,p*vec2(.35,1.1)).r,b=texture2D(uCn,p*vec2(1.7,2.6)+.4).r;grime=clamp(smoothstep(.62,.08,vO.y)*(.2+.9*(a-.25))+.22*smoothstep(.5,.85,b)*smoothstep(1.,.3,vO.y),0.,.62);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.05,.046,.041),grime);}}` : kind === 'carbon' ? `{vec3 n=abs(normalize(vON));vec2 p=n.y>.6?vO.xz:n.z>.6?vO.xy:vO.zy;vec2 g=p*170.;float fw=length(fwidth(g));vec2 c=floor(g);float tw=mod(c.x+c.y,4.)<2.?0.:1.;vec2 f=fract(g);float th=tw>.5?sin(f.x*3.14):sin(f.y*3.14);float w=mix(.32+.68*tw*th+.25*(1.-tw)*th,.62,smoothstep(.5,1.4,fw));diffuseColor.rgb*=.45+w*1.1;}` : '#include <map_fragment>')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (kind === 'paint' ? 'roughnessFactor=mix(roughnessFactor,.75,grime);' : ''))
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nvec3 wetN=normal;{vec3 n=abs(normalize(vON));vec2 p=n.y>.55?vO.xz:n.z>.55?vO.xy:vO.zy;float fd=smoothstep(.0055,.0016,length(fwidth(p)))*uBead;if(fd>.01){float h=beads(p,uT)*fd*.7;vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);vec3 r1=cross(dy,normal),r2=cross(normal,dx);float dt=dot(dx,r1);vec3 gr=sign(dt)*(dFdx(h)*r1+dFdy(h)*r2);wetN=normalize(abs(dt)*normal-gr);normal=normalize(mix(normal,wetN,.35));}}`)
-      .replace('#include <clearcoat_normal_fragment_begin>', '#include <clearcoat_normal_fragment_begin>\n').replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\n#ifdef USE_CLEARCOAT\nclearcoatNormal=normalize(mix(normal,wetN,.55));\n#endif')
+      .replace('#include <clearcoat_normal_fragment_begin>', '#include <clearcoat_normal_fragment_begin>\n').replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\n#ifdef USE_CLEARCOAT\nclearcoatNormal=normalize(mix(normal,wetN,.34));\n#endif')
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n{float o=vAO*vAO*(1.4-.4*vAO);reflectedLight.indirectDiffuse*=o;reflectedLight.indirectSpecular*=mix(.12,1.,smoothstep(.1,.75,vAO))*uLit;reflectedLight.directDiffuse*=mix(.35,1.,vAO);reflectedLight.directSpecular*=mix(.2,1.,vAO);
         #ifdef USE_CLEARCOAT
         clearcoatSpecularIndirect*=mix(.08,1.,smoothstep(.15,.8,vAO))*uLit;
         #endif
         }`);
   };
+  const own = mat.onBeforeCompile; mat.onBeforeCompile = sh => { own(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight=min(outgoingLight,vec3(2.6));\n#include <opaque_fragment>'); };
   mat.customProgramCacheKey = () => 'car-' + kind; return mat;
 }
 
@@ -101,7 +102,7 @@ function parts() {
 export function makeCarModel(team, size = 1536) {
   const P = parts(), g = new THREE.Group(), body = new THREE.Group(), liv = livery(team, size); g.add(body);
   const U = { uCn: { value: SCAN.concrete }, uLiv: { value: liv }, uRow: { value: liv.userData.r }, uBead: { value: 1 }, uT: { value: 0 }, uLit: { value: 1 } };
-  const paint = dress(new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: team.rough, metalness: .12, clearcoat: team.coat, clearcoatRoughness: .05, side: THREE.DoubleSide }), U, 'paint');
+  const paint = dress(new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: team.rough, metalness: .12, clearcoat: team.coat, clearcoatRoughness: .11, side: THREE.DoubleSide }), U, 'paint');
   const carbon = dress(new THREE.MeshPhysicalMaterial({ color: 0x0e0f11, roughness: .42, metalness: .25, clearcoat: .55, clearcoatRoughness: .12, side: THREE.DoubleSide }), U, 'carbon');
   const plain = (col, r, m = 0, o = {}) => dress(new THREE.MeshPhysicalMaterial({ color: col, roughness: r, metalness: m, side: THREE.DoubleSide, ...o }), U, 'plain');
   const hc = document.createElement('canvas'); hc.width = 512; hc.height = 256; const h = hc.getContext('2d'); h.fillStyle = team.helmet[0]; h.fillRect(0, 0, 512, 256); h.fillStyle = team.helmet[1]; h.fillRect(0, 34, 512, 20); h.fillRect(0, 150, 512, 34); h.fillRect(0, 0, 512, 12); h.font = `900 52px ${FONT}`; h.textAlign = 'center'; for (const x of [128, 384]) h.fillText(team.num, x, 118); const ht = new THREE.CanvasTexture(hc); ht.colorSpace = THREE.SRGBColorSpace;
@@ -110,9 +111,12 @@ export function makeCarModel(team, size = 1536) {
   const sc = document.createElement('canvas'); sc.width = 128; sc.height = 64; const st = new THREE.CanvasTexture(sc); st.colorSpace = THREE.SRGBColorSpace; const screen = new THREE.Mesh(new THREE.PlaneGeometry(.115, .058), new THREE.MeshBasicMaterial({ map: st, color: 0xcccccc })); screen.position.set(.481, .735, 0); screen.rotation.set(0, -Math.PI / 2, 0); screen.rotateX(-.35); body.add(screen);
   const led = new THREE.MeshBasicMaterial({ color: new THREE.Color(4.5, 4.9, 5.4) }); body.add(new THREE.Mesh(P.led, led));
   const tailM = new THREE.MeshBasicMaterial({ color: 0xff0000 }), tail = new THREE.Mesh(P.tail, tailM); body.add(tail);
+  tailM.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvL=position;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vL;').replace('#include <map_fragment>', 'vec2 lg=vec2(vL.z,vL.y-.275)*vec2(50.,45.);float lw=length(fwidth(lg));float ld=smoothstep(.42,.2,length(fract(lg)-.5));diffuseColor.rgb*=mix(.1+1.5*ld,.5,smoothstep(.35,1.1,lw));'); };
+  const spun = [0, 1].map(() => ({ value: 0 })), smear = (m, i, code) => { m.onBeforeCompile = sh => { sh.uniforms.uSp = spun[i]; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSp;').replace('#include <map_fragment>', `{vec4 q=vec4(0.);float jt=fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.23)))*43758.5);for(int i=0;i<10;i++){float k=(float(i)+jt)/10.-.5;${code}}diffuseColor*=q/10.;}`); }; m.customProgramCacheKey = () => 'spin' + i; return m; };
   const rubber = new THREE.MeshStandardMaterial({ roughness: .5, side: THREE.DoubleSide }), rimM = new THREE.MeshStandardMaterial({ map: rimTexture(team), roughness: .35, metalness: .65 }), lipM = new THREE.MeshStandardMaterial({ color: 0x17181b, roughness: .35, metalness: .8, side: THREE.DoubleSide });
+  smear(rubber, 0, 'q+=texture2D(map,vMapUv+vec2(k*uSp/6.283,0.));'); smear(rimM, 1, 'float a=k*uSp,c=cos(a),s=sin(a);vec2 p=vMapUv-.5;q+=texture2D(map,mat2(c,s,-s,c)*p+.5);');
   const wheels = [0, 1, 2, 3].map(i => { const f = i < 2, q = P.wheel[f ? 0 : 1], hub = new THREE.Group(), s = new THREE.Group(); hub.position.set(f ? SPEC.a : -SPEC.b, SPEC.R, (i % 2 ? 1 : -1) * SPEC.tw); hub.add(s); for (const m of [new THREE.Mesh(q.g, rubber), new THREE.Mesh(q.d, rimM), new THREE.Mesh(q.lip, lipM)]) { m.castShadow = m.receiveShadow = true; s.add(m); } g.add(hub); return { h: hub, s }; });
-  const env = [...Object.values(mats), rubber, rimM, lipM]; g.userData = { body, wheels, tailM, rubber, U, env, fine: [screen, ...body.children.filter(m => m.name === 'visor'), ...wheels.map(w => w.s.children[2])], screen: { c: sc, t: st, last: '' } }; return g;
+  const env = [...Object.values(mats), rubber, rimM, lipM]; g.userData = { body, wheels, tailM, spun, rubber, U, env, fine: [screen, ...body.children.filter(m => m.name === 'visor'), ...wheels.map(w => w.s.children[2])], screen: { c: sc, t: st, last: '' } }; return g;
 }
 export function setEnv(g, tex) { g.userData.env.forEach(m => { m.envMap = tex; m.needsUpdate = true; }); }
 export function fitTyres(g, kind) { const { t, bt } = tyre(kind), r = g.userData.rubber; r.map = t; r.bumpMap = bt; r.bumpScale = kind === 'dry' ? 0 : kind === 'heavy' ? 5 : 3; r.roughness = kind === 'dry' ? .62 : .46; r.needsUpdate = true; }
@@ -120,6 +124,7 @@ const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), Y = new THREE.Ve
 export function poseCar(g, p, time, wet = 1, lamp = 1, phase = 0) {
   const u = g.userData; g.position.set(p.x, 0, -p.y); g.rotation.y = p.h; u.body.rotation.set(p.roll, 0, p.pitch); u.body.position.y = p.heave;
   u.wheels.forEach((w, i) => { if (i < 2) w.h.rotation.y = p.steer; w.s.rotation.z = -p.spin[i]; });
+  for (const s of u.spun) s.value = Math.min(2.4, Math.abs(p.v || 0) / .33 / 125);
   const on = wet > .2 && (time * 4) % 1 < .55; u.tailM.color.setRGB(on ? 7.5 : .5, on ? .16 : .01, on ? .1 : .01);
   u.U.uBead.value = Math.min(1, wet * 1.4); u.U.uT.value = time % 600; u.U.uLit.value = .55 + .6 * lamp;
   // lamps sweep over the bodywork as the car passes under them

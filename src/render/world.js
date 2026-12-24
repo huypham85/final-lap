@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import * as TX from './tex.js';
+import * as TX from './tex.js'; import { SPEC } from '../physics.js';
 import { HALF_WIDTH, KERB, mod } from '../track.js'; import { makeHanoi } from './hanoi.js'; import { SCAN, weatherBoard, weatherWall } from './scans.js';
 export const LAMP_GAP = 46;
-export const FOG = new THREE.Color(.034, .039, .046);
+export const FOG = new THREE.Color(.0195, .0225, .027);
 const rnd = TX.rnd;
 
 const NOISE = `
@@ -18,7 +18,7 @@ export function makeWorld(T, renderer) {
   // --- sky
   const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 24, 12), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { c: { value: FOG } },
     vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec3 p;uniform vec3 c;${NOISE}void main(){vec3 d=normalize(p);float y=max(d.y,0.);float cl=fbm(d.xz/(y+.25)*1.6);vec3 s=c*mix(1.15,.14+.34*cl,smoothstep(0.,.42,y));float a=atan(d.x,d.z);
+    fragmentShader: `varying vec3 p;uniform vec3 c;${NOISE}void main(){vec3 d=normalize(p);float y=max(d.y,0.);float cl=fbm(d.xz/(y+.25)*1.6);vec3 s=c*mix(1.2,.07+.26*cl,smoothstep(0.,.3,y));float a=atan(d.x,d.z);
       float hill=.006+.016*h2(vec2(floor(a*46.),1.))+.03*step(.8,h2(vec2(floor(a*29.),5.)))*h2(vec2(floor(a*29.),9.));float m=step(d.y,hill);vec3 hc=c*(.42+.4*smoothstep(hill,0.,d.y));
       vec2 g=vec2(a*190.,d.y*190.);float r=h2(floor(g));float dt=step(.965,r)*smoothstep(.32,.05,length(fract(g)-.5))*step(d.y,hill-.002)*step(0.,d.y);hc+=mix(vec3(1.,.62,.28),vec3(.8,.9,1.),step(.985,r))*dt*.5;
       s=mix(s,hc,m);s+=vec3(.06,.042,.026)*exp(-abs(d.y)*11.)*(.5+n2(vec2(a*2.,5.)));gl_FragColor=vec4(s,1.);}` }));
@@ -66,18 +66,18 @@ export function makeWorld(T, renderer) {
       vec2 rp=vec2(n2(w*1.7+uTime*1.3)-.5,n2(w*1.7+31.-uTime*1.1)-.5)*.35;
       float rg=0.;if(dist<45.)rg=(ring(w*2.6,uTime*1.9)+ring(w*3.7+4.,uTime*2.3))*det*uRain;
       vec2 tex=(vec2(n2(w*9.)-.5,n2(w*9.+50.)-.5)*.9+nn*1.5)*(1.-pool);
-      vec2 off=(rp*mix(.35,1.,uRain)+tex+rg*.8)*.011*(.35+4./(dist+3.));
-      vec2 uv=gl_FragCoord.xy/uRes;float spread=mix(.055,.012,pool)*mix(1.,2.2,grass*(1.-st))*(.4+7./(dist+6.));
+      vec2 off=vec2(.5,1.15)*(rp*mix(.35,1.,uRain)+tex+rg*.8)*.011*(.35+4./(dist+3.));
+      vec2 uv=gl_FragCoord.xy/uRes;float spread=mix(.085,.034,pool)*mix(1.,2.2,grass*(1.-st))*(.4+7./(dist+6.));
       vec3 rf=vec3(0.);float tws=0.;float j=h2(gl_FragCoord.xy+fract(uTime)*61.)-.5;
-      for(int i=0;i<9;i++){float t=(float(i)+j)/4.-1.;float k=exp(-t*t*1.6);vec3 c=texture2D(uRefl,clamp(uv+off+vec2(t*.05*off.x,t*spread),.001,.999)).rgb;rf+=min(c,vec3(11.))*k;tws+=k;}
+      for(int i=0;i<9;i++){float t=(float(i)+j)/4.-1.;float k=exp(-t*t*1.6);vec3 c=texture2D(uRefl,clamp(uv+off+vec2(t*.05*off.x,t*spread),.001,.999)).rgb;rf+=min(c,vec3(5.))*k;tws+=k;}
       rf/=tws;
       float F=.028+.972*pow(1.-max(V.y,0.),5.);F=mix(F*.8+.03,F+.05,pool);
-      vec3 light=vec3(.92,.97,1.05)*(.1+1.3*lamp);
-      for(int i=0;i<5;i++){vec2 r=w-uCar[i].xy;if(dot(r,r)>900.)continue;vec2 l=vec2(r.x*uCar[i].z-r.y*uCar[i].w,r.x*uCar[i].w+r.y*uCar[i].z);float sh=smoothstep(1.35,.55,length(l/vec2(2.35,.95)));light*=1.-.82*sh;rf*=1.-.55*sh;
+      vec3 light=vec3(.92,.97,1.05)*(.06+1.6*lamp);
+      for(int i=0;i<5;i++){vec2 r=w-uCar[i].xy;if(dot(r,r)>900.)continue;vec2 l=vec2(r.x*uCar[i].z-r.y*uCar[i].w,r.x*uCar[i].w+r.y*uCar[i].z);float sh=smoothstep(1.35,.55,length(l/vec2(2.35,.95)));vec2 tp=vec2(l.x-(l.x>0.?${SPEC.a.toFixed(3)}:-${SPEC.b.toFixed(3)}),abs(l.y)-${SPEC.tw.toFixed(3)});float ct=exp(-dot(tp*vec2(3.2,3.6),tp*vec2(3.2,3.6)));sh=max(sh,ct*.95);light*=1.-.9*sh;rf*=1.-.72*sh;
         vec2 q=w-uTail[i].xy;light+=vec3(1.1,.02,.014)*uTail[i].z/(1.+dot(q,q)*.55);}
       vec3 col=alb*light*(1.-.5*wet*road)+rf*F*wet*mix(2.3,1.5,pool);
       // splash glints
-      vec2 gc2=w*7.;float gr=h2(floor(gc2)+floor(uTime*15.));float gl=step(.985,gr)*smoothstep(.22,.05,length(fract(gc2)-.5))*smoothstep(26.,5.,dist)*road;col+=gl*.16*lamp*uRain;
+      vec2 gc2=w*7.;float gr=h2(floor(gc2)+floor(uTime*15.));float gl=step(.985,gr)*smoothstep(.13,.02,length(fract(gc2)-.5))*smoothstep(26.,5.,dist)*road;col+=gl*.085*lamp*uRain;
       float f=1.-exp(-pow(dist*uFogD,1.35));col=mix(col,uFog*(.75+.5*lamp),f);
       gl_FragColor=vec4(col,1.);}` });
   const road = new THREE.Mesh(rg, roadMat); road.frustumCulled = false; scene.add(road);
@@ -139,7 +139,7 @@ export function makeWorld(T, renderer) {
   const lights = [0, 1, 2, 3, 4].map(i => { bx(.24, 1.35, .66, -.6, 6.0, (i - 2) * .9, darkSteel); const m = new THREE.MeshBasicMaterial({ color: 0x140202 }); for (const y of [5.72, 6.28]) { const o = new THREE.Mesh(new THREE.CylinderGeometry(.21, .21, .06, 24).rotateZ(Math.PI / 2), m); o.position.set(-.74, y, (i - 2) * .9); gantry.add(o); } return m; });
   refl.add(gantry);
   // --- marshal light panels
-  const pn = 40, pan = inst(new THREE.BoxGeometry(1.1, .8, .12), darkSteel, pn), panL = inst(new THREE.PlaneGeometry(.96, .66), new THREE.MeshBasicMaterial({ color: new THREE.Color(.05, 1.5, .35), side: THREE.DoubleSide }), pn); for (let i = 0; i < pn; i++) { const p = T.at(T.startS + 60 + i * T.length / pn, (i % 2 ? 1 : -1) * (T.edge(T.startS + 60 + i * T.length / pn, i % 2 ? 1 : -1) + .1)); Q.setFromEuler(E.set(0, p.h - Math.PI / 2, 0)); pan.setMatrixAt(i, M.compose(v3(p.x, 2.3, -p.y), Q, v3(1, 1, 1))); panL.setMatrixAt(i, M.compose(v3(p.x - Math.cos(p.h) * .08, 2.3, -(p.y - Math.sin(p.h) * .08)), Q, v3(1, 1, 1))); }
+  const pn = 40, pan = inst(new THREE.BoxGeometry(1.1, .8, .12), darkSteel, pn), panL = inst(new THREE.PlaneGeometry(.96, .66), new THREE.MeshBasicMaterial({ color: new THREE.Color(.04, .8, .2), side: THREE.DoubleSide }), pn); for (let i = 0; i < pn; i++) { const p = T.at(T.startS + 60 + i * T.length / pn, (i % 2 ? 1 : -1) * (T.edge(T.startS + 60 + i * T.length / pn, i % 2 ? 1 : -1) + .1)); Q.setFromEuler(E.set(0, p.h - Math.PI / 2, 0)); pan.setMatrixAt(i, M.compose(v3(p.x, 2.3, -p.y), Q, v3(1, 1, 1))); panL.setMatrixAt(i, M.compose(v3(p.x - Math.cos(p.h) * .08, 2.3, -(p.y - Math.sin(p.h) * .08)), Q, v3(1, 1, 1))); }
 
   // --- braking boards before the slow corners
   const prof = T.speedProfile(.9); let lastS = -999;
@@ -148,9 +148,9 @@ export function makeWorld(T, renderer) {
 
   // --- light on the cars: a key light that casts their shadows, and lamp reflections that
   // are laid out around the car's lateral axis so they can roll over the bodywork
-  scene.add(new THREE.HemisphereLight(0xa9b9cc, 0x101215, .38)); const key = new THREE.DirectionalLight(0xeaf2ff, 2.1); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 60 }); key.shadow.bias = -.0004; key.shadow.normalBias = .012; key.shadow.radius = 3; const rim = new THREE.DirectionalLight(0xffe2c0, .55); rim.position.set(.6, .5, -.8); scene.add(key, key.target, rim);
+  scene.add(new THREE.HemisphereLight(0xa9b9cc, 0x101215, .2)); const key = new THREE.DirectionalLight(0xeaf2ff, 2.7); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 60 }); key.shadow.bias = -.0004; key.shadow.normalBias = .012; key.shadow.radius = 3; const rim = new THREE.DirectionalLight(0xffe2c0, .55); rim.position.set(.6, .5, -.8); scene.add(key, key.target, rim);
   const es = new THREE.Scene(); es.background = new THREE.Color(.018, .021, .026); const bar = (a, z, w, l, k) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, l), new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k * 1.05, k * 1.13), side: THREE.DoubleSide })); o.position.set(Math.cos(a) * 11, Math.sin(a) * 11, z); o.lookAt(0, 0, 0); es.add(o); };
-  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; bar(a, i % 2 ? 7 : -7, 2.2, .8, 26); bar(a + .3, 0, 1, 20, .12); } for (const z of [15, -15]) { const o = new THREE.Mesh(new THREE.CircleGeometry(9, 32), new THREE.MeshBasicMaterial({ color: 0x24282e, side: THREE.DoubleSide })); o.position.z = z; es.add(o); }
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; bar(a, i % 2 ? 7 : -7, 2.6, 1.1, 15); bar(a + .3, 0, 1, 20, .12); } for (const z of [15, -15]) { const o = new THREE.Mesh(new THREE.CircleGeometry(9, 32), new THREE.MeshBasicMaterial({ color: 0x24282e, side: THREE.DoubleSide })); o.position.z = z; es.add(o); }
   const pm = new THREE.PMREMGenerator(renderer), envTex = pm.fromScene(es, .012).texture; scene.environment = envTex; scene.environmentIntensity = .35;
   return { scene, refl, road, ground, U, lights, lampOf, glow, sky, key, envTex, beamU, HN, noRefl: [seats, shell, pan, fp, HN.poles] };
 }

@@ -43,7 +43,7 @@ export function makeRain(n = 9000) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('e', new THREE.BufferAttribute(e, 1));
   const u = { t: { value: 0 }, cv: { value: new THREE.Vector3() }, box: { value: new THREE.Vector3(44, 22, 44) }, I: { value: 1 } };
   const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: u,
-    vertexShader: `attribute float e;uniform float t,I;uniform vec3 cv,box;varying float a;void main(){vec3 v=vec3(1.6,-10.5-position.x*3.,.8);vec3 c=cameraPosition;vec3 p=position*box+v*t;p=mod(p-c+box*.5,box)-box*.5;float d=length(p);p+=(v-cv)*e*.0105;p+=c;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);a=(.05+.3*smoothstep(22.,3.,d))*smoothstep(2.,6.,d)*step(0.,p.y)*I;}`,
+    vertexShader: `attribute float e;uniform float t,I;uniform vec3 cv,box;varying float a;void main(){vec3 v=vec3(1.6,-10.5-position.x*3.,.8);vec3 c=cameraPosition;vec3 p=position*box+v*t;p=mod(p-c+box*.5,box)-box*.5;float d=length(p);p+=(v-cv)*e*.0105;p+=c;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);a=(.025+.19*smoothstep(20.,3.,d))*smoothstep(2.,6.,d)*step(0.,p.y)*I;}`,
     fragmentShader: 'varying float a;void main(){gl_FragColor=vec4(vec3(.62,.7,.8)*a,1.);}' })); m.frustumCulled = false; m.renderOrder = 6; return { mesh: m, u };
 }
 
@@ -57,7 +57,7 @@ const Final = { uniforms: { ca: { value: .0005 }, tDiffuse: { value: null }, t: 
     vec2 c=uv-vec2(.5,.53);float w=blur*smoothstep(.18,.75,length(c));vec3 col=vec3(0.);float j=h(gl_FragCoord.xy+fract(t)*17.);
     vec2 e=(v-.5)*dot(v-.5,v-.5)*ca*8.; // colour fringe: all three channels take the same blur
     if(w>.001){for(int i=0;i<8;i++){vec2 q=uv-c*w*(float(i)+j)/8.;col+=vec3(texture2D(tDiffuse,q+e).r,texture2D(tDiffuse,q).g,texture2D(tDiffuse,q-e).b);}col/=8.;}else col=vec3(texture2D(tDiffuse,uv+e).r,texture2D(tDiffuse,uv).g,texture2D(tDiffuse,uv-e).b);
-    col*=1.+dm*.25;col=aces(col*1.42);float l=dot(col,vec3(.3,.6,.1));col=mix(vec3(l),col,1.05);col=mix(col,col*vec3(.95,1.,1.06),1.-l);
+    col*=1.+dm*.25;col=aces(max(vec3(0.),col*1.5-.0045));float l=dot(col,vec3(.3,.6,.1));col=mix(vec3(l),col,1.05);col=mix(col,col*vec3(.95,1.,1.06),1.-l);
     col=pow(col,vec3(1./2.2));vec2 q=v-.5;col*=1.-dot(q,q)*.62;col+=(h(gl_FragCoord.xy+fract(t*7.)*91.)-.5)*.022;col*=1.-fade;gl_FragColor=vec4(col,1.);}` };
 
 // the scene is drawn once into a multisampled buffer; every later pass works on the resolved copy
@@ -68,6 +68,6 @@ class ScenePass extends Pass {
 }
 export function makePost(renderer, scene, camera) {
   const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 0 }), comp = new EffectComposer(renderer, rt), main = new ScenePass(scene, camera);
-  comp.addPass(main); const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .42, .75, 1.05); const bs = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => bs(w / 2, h / 2); comp.addPass(bloom); const fin = new ShaderPass(Final); comp.addPass(fin);
+  comp.addPass(main); const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .3, .7, 1.25); const bs = bloom.setSize.bind(bloom); bloom.setSize = (w, h) => bs(w / 2, h / 2); comp.addPass(bloom); const fin = new ShaderPass(Final); comp.addPass(fin);
   return { comp, bloom, u: fin.uniforms, setSamples(n) { if (main.rt.samples !== n) { main.rt.samples = n; main.rt.dispose(); } } };
 }

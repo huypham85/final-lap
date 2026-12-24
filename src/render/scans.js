@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import roadUrl from '../tex/road.webp'; import grassUrl from '../tex/grass.webp'; import concUrl from '../tex/concrete.webp'; import treeUrl from '../tex/trees.webp'; import treeNUrl from '../tex/trees-n.webp';
 
-const all = [], load = (url, o = {}) => { let done; all.push(new Promise(f => { done = f; })); const t = new THREE.TextureLoader().load(url, done, undefined, done); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return Object.assign(t, o); };
+const all = [], load = (url, o = {}) => { if (typeof document === 'undefined') return new THREE.Texture(); let done; all.push(new Promise(f => { done = f; })); const t = new THREE.TextureLoader().load(url, done, undefined, done); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return Object.assign(t, o); };
 export const SCAN = { road: load(roadUrl), grass: load(grassUrl), concrete: load(concUrl) }; // road: tone, normal x, normal y
 export const scansReady = Promise.all(all);
 
@@ -22,7 +22,7 @@ export function makeTrees(list, lamps, fog) {
     void main(){vec3 b=vec3(iA.x,-.12,iA.y);vec2 d=normalize(cameraPosition.xz-b.xz);R=vec3(d.y,0.,-d.x);D=vec3(d.x,0.,d.y);
       float a=mod(atan(d.x,d.y)-iA.w,6.28318)/6.28318*${VIEWS}.;v0=floor(a);f=a-v0;q=vec2(position.x*.5+.5,position.y);kind=iB.z;tint=iC;lp=vec3(iB.x,13.,iB.y);
       float sway=(sin(t*.9+iB.w)*.6+sin(t*2.3+iB.w*2.)*.4)*.012*q.y*q.y*iA.z;
-      wp=b+R*(position.x*iA.z*.5+sway)+vec3(0.,position.y*iA.z,0.);vec4 mvPosition=viewMatrix*vec4(wp,1.);gl_Position=projectionMatrix*mvPosition;
+      wp=b+R*(position.x*iA.z*.5+sway)+vec3(0.,position.y*iA.z,0.);vec4 mvPosition=viewMatrix*modelMatrix*vec4(wp,1.);gl_Position=projectionMatrix*mvPosition;
       #include <fog_vertex>
     }`,
     fragmentShader: `uniform sampler2D map,nm;uniform float wet;varying vec2 q;varying vec3 wp,R,D,tint,lp;varying float v0,f,kind;
@@ -30,13 +30,13 @@ export function makeTrees(list, lamps, fog) {
     vec2 cell(float v){vec2 p=clamp(q,.004,.996);return vec2((mod(v+.5,${VIEWS}.)-.5+p.x)/${VIEWS}.,(p.y+1.-kind)*.5);}
     void main(){vec2 a=cell(v0),b=cell(v0+1.),dx=dFdx(q)*vec2(${1 / VIEWS},.5),dy=dFdy(q)*vec2(${1 / VIEWS},.5);float k=smoothstep(.35,.65,f);
       vec4 c0=textureGrad(map,a,dx,dy),c1=textureGrad(map,b,dx,dy);float al=mix(c0.a,c1.a,k),px=max(length(dFdx(q)),length(dFdy(q)))*512.;al*=1.+.22*max(0.,log2(max(px,1.)));if(al<.3)discard;
-      vec3 c=mix(c0.rgb*c0.a,c1.rgb*c1.a,k)/max(mix(c0.a,c1.a,k),.01);c=pow(c,vec3(2.2))*tint;c=mix(vec3(dot(c,vec3(.3,.6,.1))),c,.8);
+      vec3 c=mix(c0.rgb*c0.a,c1.rgb*c1.a,k)/max(mix(c0.a,c1.a,k),.01);c=pow(c,vec3(2.2))*tint;c=mix(vec3(dot(c,vec3(.3,.6,.1))),c,.66)*.82;
       vec3 n=mix(textureGrad(nm,a,dx,dy).xyz,textureGrad(nm,b,dx,dy).xyz,k)*2.-1.;n=normalize(R*n.x+vec3(0.,n.y,0.)+D*n.z);
       vec3 L=lp-wp;float d2=dot(L,L);L/=sqrt(d2);float at=1./(1.+d2/70.),nl=dot(n,L);vec3 V=normalize(cameraPosition-wp);
       float leaf=smoothstep(.0,.03,c.g-c.r*.85);float lit=max(0.,(nl+.3)/1.3)+leaf*.55*pow(max(0.,dot(-V,L)),3.);
       float sp=pow(max(0.,dot(n,normalize(L+V))),22.)*wet*.05;
-      vec3 amb=mix(vec3(.10,.085,.065),vec3(.10,.12,.15),n.y*.5+.5);
-      vec3 o=c*(amb+vec3(3.4,3.6,3.9)*at*lit)+vec3(3.4,3.6,3.9)*at*sp;
+      vec3 amb=mix(vec3(.075,.06,.045),vec3(.05,.06,.08),n.y*.5+.5);
+      vec3 o=c*(amb+vec3(3.1,3.2,3.3)*at*lit)+vec3(3.4,3.6,3.9)*at*sp;
       gl_FragColor=vec4(o,clamp((al-.42)/max(fwidth(al),.001)+.5,0.,1.));if(gl_FragColor.a<.05)discard;
       #include <fog_fragment>
     }` })); m.frustumCulled = false; m.userData.u = u; return m;

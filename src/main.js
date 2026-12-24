@@ -1,3 +1,4 @@
+import { scansReady } from './render/scans.js';
 import * as THREE from 'three';
 import { makeTrack, mod } from './track.js'; import { DT } from './physics.js'; import { makeRace, fieldSkills, LEVELS, WEATHER } from './race.js'; import { TEAMS } from './teams.js';
 import { makeWorld, LAMP_GAP } from './render/world.js'; import { makeCarModel, poseCar, fitTyres, setEnv, wheelScreen } from './render/car.js'; import { makeSpray, makeRain, makePost } from './render/fx.js';
@@ -10,7 +11,7 @@ const save = () => store.set(cfg), clamp = (x, a, b) => Math.max(a, Math.min(b, 
 
 async function boot() {
   await Promise.all(['400', '600', '700', 'italic 700', '900'].map(w => document.fonts.load(`${w} 40px "Titillium Web"`, 'FINAL LAP 123'))).catch(() => {});
-  await new Promise(r => setTimeout(r, 30));
+  await scansReady; await new Promise(r => setTimeout(r, 30));
   const canvas = document.getElementById('gl'); let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch { document.getElementById('loadT').textContent = 'This browser cannot open 3D graphics (WebGL 2). Turn on hardware acceleration or try Chrome.'; return; }
   renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
