@@ -92,6 +92,10 @@ The cars, buildings and liveries are generated in code. The road, grass, concret
 
 The permanent section and most of the street section follow OpenStreetMap coordinates. I estimated turns 6 to 9 from the published 23-turn map, because the map data has no detail there. The road is a constant 13 m wide and flat. Buildings use their real positions and heights where the map has them, but their looks are approximate.
 
+## Visitor counts
+
+The website uses Vercel Web Analytics and Speed Insights. It also counts time played: every 5 minutes of driving is one view of `/play/<code>/<minutes>`, where the code is random and kept in the browser. Browsers that send Do Not Track or Global Privacy Control get no code. A copy you build and open yourself sends nothing. See `src/visits.js`.
+
 ## License
 
 The code is under the [MIT License](LICENSE). It does not cover the map data, the typeface or the team names, which are listed below.

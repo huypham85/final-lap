@@ -1,11 +1,11 @@
 import { scansReady } from './render/scans.js';
 import * as THREE from 'three';
-import { makeTrack, mod } from './track.js'; import { DT } from './physics.js'; import { makeRace, fieldSkills, LEVELS, WEATHER, qualiTime } from './race.js'; import { dropBack } from './stewards.js'; import { TEAMS } from './teams.js'; import { circuit } from './circuits.js';
+import { makeTrack, mod } from './track.js'; import { DT } from './physics.js'; import { makeRace, fieldSkills, LEVELS, WEATHER, qualiTime } from './race.js'; import { dropBack } from './stewards.js'; import { makeVisits } from './visits.js'; import { TEAMS } from './teams.js'; import { circuit } from './circuits.js';
 import { needsWork } from './contact.js'; import { COLOURS, DESIGNS, VISORS } from './render/helmet.js'; import { freeWorld, makeWorld, LAMP_GAP } from './render/world.js'; import { makeCarModel, poseCar, fitTyres, warmTyres, setEnv, setLook, wheelScreen, detail } from './render/car.js'; import { makePace, posePace } from './render/safety.js'; import { makeDebris, makeSpray, makeRain, makePost } from './render/fx.js';
 import { COMP, treadOf, wearGrip, worn } from './tyres.js'; import { canBrake, makeInput } from './input.js'; import { makeAudio } from './audio.js'; import { makeUI, fmt } from './ui.js';
 
 const DEF = { players: 1, team2: 1, dev1: 'kb', split: 'h', cam2: 0, team: 0, rivals: 10, level: 1, laps: 3, weather: 'heavy', time: 'night', tyre: 'auto', wear: 1, limits: 1, steerA: 1, tc: 1, abs: 1, brk: 1.2, bite: 2, brakeKey: 'KeyS', auto: 1, line: 0, sens: 3, rumble: 80, gfx: 'auto', fx: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1, volume: 70, cam: 0, track: 'hanoi', best: {}, quali: 1, damage: 2, safety: 1, stewards: 1, ...Object.fromEntries([1, 2].flatMap(n => [['num' + n, 0], ['hel' + n, 0], ['c1' + n, 0], ['c2' + n, 2], ['c3' + n, 1], ['vis' + n, 0]])) };
-const store = { get() { try { return JSON.parse(localStorage.getItem('vongcuoi') || '{}'); } catch { return {}; } }, set(v) { try { localStorage.setItem('vongcuoi', JSON.stringify(v)); } catch {} } };
+const visits = makeVisits(); const store = { get() { try { return JSON.parse(localStorage.getItem('vongcuoi') || '{}'); } catch { return {}; } }, set(v) { try { localStorage.setItem('vongcuoi', JSON.stringify(v)); } catch {} } };
 const cfg = { ...DEF, ...store.get() }; if (!TEAMS[cfg.team]) cfg.team = 0; if (!TEAMS[cfg.team2]) cfg.team2 = 1; for (const n of [1, 2]) { const fix = (k, m) => { if (!(cfg[k + n] >= 0 && cfg[k + n] < m)) cfg[k + n] = 0; cfg[k + n] |= 0; }; fix('num', 100); fix('hel', DESIGNS.length); for (const k of ['c1', 'c2', 'c3']) fix(k, COLOURS.length); fix('vis', VISORS.length); } if (!canBrake(String(cfg.brakeKey))) cfg.brakeKey = DEF.brakeKey; cfg.track = circuit(cfg.track).id; if (typeof cfg.best !== 'object' || !cfg.best) cfg.best = {}; delete cfg.bests; if (cfg.hanoi) { cfg.best = { hanoi: cfg.hanoi, ...cfg.best }; delete cfg.hanoi; } if (!WEATHER.some(w => w[1] === cfg.weather)) cfg.weather = 'heavy';
 const save = () => store.set(cfg), clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 
@@ -195,6 +195,7 @@ async function boot() {
     requestAnimationFrame(frame); step(Math.max(.001, Math.min(.05, (now - lastT) / 1000)), now - lastT); lastT = now;
   }
   function step(dt, ms) {
+    if (state === 'race' && !paused && ui.screen === 'race') visits.play(dt);
     autoQ(ms); const I = input.poll(dt, players.find(p => p.dev !== 'pad')?.car.speed || 0), own = p => p.dev === 'pad' ? I.gp : p.dev ? I.kb : I;
     if (state === 'race' && ui.screen === 'race') {
       if (I.ev.has('pause') && !done()) pause(''); else for (const p of players) {
