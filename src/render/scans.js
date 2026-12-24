@@ -30,7 +30,7 @@ export function makeTrees(list, lamps, fog) {
     vec2 cell(float v){vec2 p=clamp(q,.004,.996);return vec2((mod(v+.5,${VIEWS}.)-.5+p.x)/${VIEWS}.,(p.y+1.-kind)*.5);}
     void main(){vec2 a=cell(v0),b=cell(v0+1.),dx=dFdx(q)*vec2(${1 / VIEWS},.5),dy=dFdy(q)*vec2(${1 / VIEWS},.5);float k=smoothstep(.35,.65,f);
       vec4 c0=textureGrad(map,a,dx,dy),c1=textureGrad(map,b,dx,dy);float al=mix(c0.a,c1.a,k),px=max(length(dFdx(q)),length(dFdy(q)))*512.;al*=1.+.22*max(0.,log2(max(px,1.)));if(al<.3)discard;
-      vec3 c=mix(c0.rgb*c0.a,c1.rgb*c1.a,k)/max(mix(c0.a,c1.a,k),.01);c=pow(c,vec3(2.2))*tint;
+      vec3 c=mix(c0.rgb*c0.a,c1.rgb*c1.a,k)/max(mix(c0.a,c1.a,k),.01);c=pow(c,vec3(2.2))*tint;c=mix(vec3(dot(c,vec3(.3,.6,.1))),c,.8);
       vec3 n=mix(textureGrad(nm,a,dx,dy).xyz,textureGrad(nm,b,dx,dy).xyz,k)*2.-1.;n=normalize(R*n.x+vec3(0.,n.y,0.)+D*n.z);
       vec3 L=lp-wp;float d2=dot(L,L);L/=sqrt(d2);float at=1./(1.+d2/70.),nl=dot(n,L);vec3 V=normalize(cameraPosition-wp);
       float leaf=smoothstep(.0,.03,c.g-c.r*.85);float lit=max(0.,(nl+.3)/1.3)+leaf*.55*pow(max(0.,dot(-V,L)),3.);
@@ -52,4 +52,14 @@ export function weatherBoard(mat, wetU) {
       float jx=abs(fract(bm.x/4.)-.5)*4.;float jw=max(.012,fwidth(bm.x)*.7);diffuseColor.rgb*=1.-.75*smoothstep(2.-jw*2.2,2.-jw,jx)*min(1.,.02/jw);
       diffuseColor.rgb*=.62+.5*smoothstep(0.,1.,bm.y);`); };
   return mat;
+}
+
+// concrete grain, rain streaks and light from the street on walls; night: how much street light the base catches
+export function weatherWall(mat, night = 0) {
+  mat.onBeforeCompile = sh => { sh.uniforms.cn = { value: SCAN.concrete };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp=(modelMatrix*vec4(position,1.)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D cn;varying vec3 vWp;').replace('#include <map_fragment>', `#include <map_fragment>
+      {vec2 p=vec2(vWp.x+vWp.z,vWp.y);float a=texture2D(cn,p*.21).r,b=texture2D(cn,p*vec2(.05,.017)+.3).r;float k=.62+.5*a+.5*(b-.2);
+      ${night ? `float win=smoothstep(.03,.10,dot(diffuseColor.rgb,vec3(.333)));vec3 wall=vec3(.055,.05,.044)*k*(.16+${night.toFixed(2)}*exp(-max(vWp.y,0.)/7.));diffuseColor.rgb=mix(diffuseColor.rgb*k+wall,diffuseColor.rgb,win);` : 'diffuseColor.rgb*=k;'}}`); };
+  mat.customProgramCacheKey = () => 'wall' + night; return mat;
 }

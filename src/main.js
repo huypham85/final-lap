@@ -67,13 +67,13 @@ async function boot() {
   function menuCam(p, dt) { shotT += dt; const n = Math.floor(shotT / 11), k = shotT / 11 - n, [a, d, h, lh, la, fov, dr] = SHOTS[n % SHOTS.length], A = p.h + a + dr * (cfg.fx ? k - .5 : 0) * 1.6, cs = Math.cos(p.h), sn = Math.sin(p.h); if (k * 11 < dt) camS.init = false; const w = innerWidth / innerHeight; return { pos: V(p.x + Math.cos(A) * d * (w < 1 ? 1.7 : 1), h, -(p.y + Math.sin(A) * d * (w < 1 ? 1.7 : 1))), look: V(p.x + cs * la, lh, -(p.y + sn * la)), fov, hard: 1, tv: 1 }; }
   function camera(p, o, dt, mode, back) {
     if (camS.mode !== mode) { camS.mode = mode; camS.init = false; camS.tv = -1; camS.cut = 0; camS.shot = 0; }
-    const sh = cfg.fx ? sm(35, 90, p.v) * .012 + p.rough * .035 + (me?.hit || 0) * .05 : 0, r = () => (Math.random() - .5) * sh; let g;
+    const sh = cfg.fx ? sm(35, 90, p.v) * .004 + p.rough * .035 + (me?.hit || 0) * .05 : 0, r = () => (Math.random() - .5) * sh; let g;
     if (mode === 'menu') g = menuCam(p, dt);
     else if (mode === 'tv' || mode === 'show') g = tvCam(p, o, dt, mode === 'show');
     else if (mode === 'pod') { const h = p.h + (back ? Math.PI : 0), cs = Math.cos(p.h), sn = Math.sin(p.h), f = back ? -1.0 : -.2; g = { pos: V(p.x + cs * f, 1.2 + p.hv, -(p.y + sn * f)), look: V(p.x + Math.cos(h) * 14 + cs * f, back ? .3 : -.9, -(p.y + Math.sin(h) * 14 + sn * f)), fov: 72 + 9 * sm(20, 90, p.v), hard: 1, roll: -p.r * .7 }; }
     else { const vh = p.v > 4 ? Math.atan2(p.vy, p.vx) : p.h, rev = p.v > 4 && Math.cos(vh - p.h) < 0; const th = p.h + (rev ? 0 : clamp(wrap(vh - p.h), -.6, .6) * .55); if (!camS.init) camS.h = th; camS.h += wrap(th - camS.h) * (1 - Math.exp(-dt * 9)); const h = camS.h + (back ? Math.PI : 0), D = 5.9 + clamp((camS.ax = camS.init ? camS.ax + (p.ax - camS.ax) * (1 - Math.exp(-dt * 3.5)) : p.ax) * .02, -.35, .3), cs = Math.cos(h), sn = Math.sin(h); g = { pos: V(p.x - cs * D, 1.95, -(p.y - sn * D)), look: V(p.x + cs * 6, .75, -(p.y + sn * 6)), fov: 60 + 16 * sm(15, 92, p.v), hard: 1 }; }
     const k = camS.init ? 1 - Math.exp(-dt * (g.tv ? 45 : 30)) : 1; camS.look.lerp(g.look, g.hard ? 1 : k); camS.fov += (g.fov - camS.fov) * (camS.init ? 1 - Math.exp(-dt * 7) : 1);
-    cam.position.copy(g.pos); cam.position.y += r(); cam.position.x += r() * .6; cam.up.set(0, 1, 0); cam.lookAt(camS.look); if (g.roll) cam.rotateZ(g.roll);
+    cam.position.copy(g.pos); cam.position.y += r(); cam.position.x += r() * .6; cam.up.set(0, 1, 0); cam.lookAt(camS.look); if (g.roll) cam.rotateZ(g.roll); if (cfg.fx && !g.tv && mode !== 'menu') { const q = clock, a = (mode === 'pod' ? .0026 : .0017) * sm(20, 92, p.v); cam.rotateX(a * (Math.sin(q * 33.1) * .6 + Math.sin(q * 51.7 + 1) * .5 + Math.sin(q * 19.3 + 2) * .5)); cam.rotateZ(a * .7 * (Math.sin(q * 27.7) + Math.sin(q * 41.3 + 3) * .6)); }
     if (Math.abs(cam.fov - camS.fov) > .01) { cam.fov = camS.fov; cam.updateProjectionMatrix(); }
     if (!camS.init) camS.prev.copy(cam.position); camS.vel.copy(cam.position).sub(camS.prev).divideScalar(Math.max(dt, .004)); if (camS.vel.length() > 130) camS.vel.set(0, 0, 0); camS.prev.copy(cam.position); camS.init = true; cam.updateMatrixWorld(); return g;
   }

@@ -28,7 +28,7 @@ export function makeSpray(max = 7000) {
       else{float an=seed*6.28+age*(seed-.5)*1.6;o=mat2(cos(an),sin(an),-sin(an),cos(an))*o;}
       mv.xy+=o*g;gl_Position=projectionMatrix*mv;q=position.xy;
       float ow=c.w>.5?own:1.;al=(drop?.55:.46)*c.z*(drop?1.-x:smoothstep(0.,.07,x)*pow(1.-x,1.5))*ow*smoothstep(1.2*near,(drop?4.:9.)*near,dz);
-      float L=c.y;float red=L>2.?1.:0.;L-=red*4.;col=vec3(.44,.49,.55)*(.12+L);col+=red*vec3(1.6,.05,.03)*exp(-age*9.);}`,
+      float L=c.y;float red=L>2.?1.:0.;L-=red*4.;col=vec3(.44,.49,.55)*(.12+L);col+=red*vec3(.62,.03,.02)*exp(-age*11.);}`,
     fragmentShader: `varying vec2 q;varying float al,seed,k,dz;varying vec3 col;uniform vec3 fog;uniform sampler2D nz;
     void main(){float r=dot(q,q);if(r>1.)discard;float d=k>.5?1.-r:pow(1.-r,1.15)*smoothstep(.22,.85,texture2D(nz,q*.27+vec2(seed*7.3,seed*3.1)).r*1.071)*1.55;float A=clamp(al*d,0.,1.);vec3 c=col*(k>.5?1.5:.85+.4*q.y*0.);c=mix(c,fog,1.-exp(-dz*.0045));gl_FragColor=vec4(c*A,A);}` }));
   m.material.vertexShader = m.material.vertexShader; m.frustumCulled = false; m.renderOrder = 5; base.instanceCount = max;
@@ -43,11 +43,11 @@ export function makeRain(n = 9000) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('e', new THREE.BufferAttribute(e, 1));
   const u = { t: { value: 0 }, cv: { value: new THREE.Vector3() }, box: { value: new THREE.Vector3(44, 22, 44) }, I: { value: 1 } };
   const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: u,
-    vertexShader: `attribute float e;uniform float t,I;uniform vec3 cv,box;varying float a;void main(){vec3 v=vec3(1.6,-10.5-position.x*3.,.8);vec3 c=cameraPosition;vec3 p=position*box+v*t;p=mod(p-c+box*.5,box)-box*.5;float d=length(p);p+=(v-cv)*e*.016;p+=c;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);a=(.05+.3*smoothstep(22.,3.,d))*smoothstep(2.,6.,d)*step(0.,p.y)*I;}`,
+    vertexShader: `attribute float e;uniform float t,I;uniform vec3 cv,box;varying float a;void main(){vec3 v=vec3(1.6,-10.5-position.x*3.,.8);vec3 c=cameraPosition;vec3 p=position*box+v*t;p=mod(p-c+box*.5,box)-box*.5;float d=length(p);p+=(v-cv)*e*.0105;p+=c;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);a=(.05+.3*smoothstep(22.,3.,d))*smoothstep(2.,6.,d)*step(0.,p.y)*I;}`,
     fragmentShader: 'varying float a;void main(){gl_FragColor=vec4(vec3(.62,.7,.8)*a,1.);}' })); m.frustumCulled = false; m.renderOrder = 6; return { mesh: m, u };
 }
 
-const Final = { uniforms: { ca: { value: .0007 }, tDiffuse: { value: null }, t: { value: 0 }, blur: { value: 0 }, drops: { value: .5 }, asp: { value: 1.6 }, hit: { value: 0 }, fade: { value: 0 } },
+const Final = { uniforms: { ca: { value: .0005 }, tDiffuse: { value: null }, t: { value: 0 }, blur: { value: 0 }, drops: { value: .5 }, asp: { value: 1.6 }, hit: { value: 0 }, fade: { value: 0 } },
   vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
   fragmentShader: `varying vec2 v;uniform sampler2D tDiffuse;uniform float ca,t,blur,drops,asp,hit,fade;
   float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -55,9 +55,9 @@ const Final = { uniforms: { ca: { value: .0007 }, tDiffuse: { value: null }, t: 
   vec3 aces(vec3 x){x*=.92;return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
   void main(){vec2 uv=v;vec2 a=vec2((v.x-.5)*asp,v.y);float dm=0.;if(drops>.01){vec3 d=lay(a,7.,t)+lay(a*1.3+3.,12.,t*1.3);d*=smoothstep(.12,.5,length(v-.5))*.9+.1;uv-=d.xy*.045*drops;dm=d.z*drops;}
     vec2 c=uv-vec2(.5,.53);float w=blur*smoothstep(.18,.75,length(c));vec3 col=vec3(0.);float j=h(gl_FragCoord.xy+fract(t)*17.);
-    if(w>.001){for(int i=0;i<8;i++){float k=(float(i)+j)/8.;col+=texture2D(tDiffuse,uv-c*w*k).rgb;}col/=8.;}else col=texture2D(tDiffuse,uv).rgb;
-    vec2 e=(v-.5)*dot(v-.5,v-.5)*ca*8.;col.r=mix(col.r,texture2D(tDiffuse,uv+e).r,.8);col.b=mix(col.b,texture2D(tDiffuse,uv-e).b,.8);
-    col*=1.+dm*.25;col=aces(col*1.42);float l=dot(col,vec3(.3,.6,.1));col=mix(vec3(l),col,1.12);col=mix(col,col*vec3(.95,1.,1.06),1.-l);
+    vec2 e=(v-.5)*dot(v-.5,v-.5)*ca*8.; // colour fringe: all three channels take the same blur
+    if(w>.001){for(int i=0;i<8;i++){vec2 q=uv-c*w*(float(i)+j)/8.;col+=vec3(texture2D(tDiffuse,q+e).r,texture2D(tDiffuse,q).g,texture2D(tDiffuse,q-e).b);}col/=8.;}else col=vec3(texture2D(tDiffuse,uv+e).r,texture2D(tDiffuse,uv).g,texture2D(tDiffuse,uv-e).b);
+    col*=1.+dm*.25;col=aces(col*1.42);float l=dot(col,vec3(.3,.6,.1));col=mix(vec3(l),col,1.05);col=mix(col,col*vec3(.95,1.,1.06),1.-l);
     col=pow(col,vec3(1./2.2));vec2 q=v-.5;col*=1.-dot(q,q)*.62;col+=(h(gl_FragCoord.xy+fract(t*7.)*91.)-.5)*.022;col*=1.-fade;gl_FragColor=vec4(col,1.);}` };
 
 // the scene is drawn once into a multisampled buffer; every later pass works on the resolved copy

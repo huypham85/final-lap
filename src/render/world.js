@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as TX from './tex.js';
-import { HALF_WIDTH, KERB, mod } from '../track.js'; import { makeHanoi } from './hanoi.js'; import { SCAN, weatherBoard } from './scans.js';
+import { HALF_WIDTH, KERB, mod } from '../track.js'; import { makeHanoi } from './hanoi.js'; import { SCAN, weatherBoard, weatherWall } from './scans.js';
 export const LAMP_GAP = 46;
 export const FOG = new THREE.Color(.034, .039, .046);
 const rnd = TX.rnd;
@@ -55,7 +55,7 @@ export function makeWorld(T, renderer) {
       for(int i=0;i<11;i++){float gs=-8.-float(i)*8.;float side=mod(float(i),2.)<.5?2.8:-2.8;float x=ss-gs,y=abs(d-side);if((abs(x)<.09&&y<1.3)||(abs(y-1.3)<.06&&x<0.&&x>-1.4))asphalt=vec3(.6);}
       float kb=step(.5,fract(s/3.2));vec3 kc=mix(vec3(.30,.014,.012),vec3(.40,.40,.39),kb);float rid=sin((ad-6.5)*38.);kc*=(.82+.18*rid*smoothstep(.05,.01,px))*(.62+.5*mid)*(.86+.28*agg);kc*=1.-.5*smoothstep(.5,.8,n2(vec2(d*3.,s*.09)))*smoothstep(.9,.2,ad-6.5);kc*=1.-.7*smoothstep(.05,.0,fract(s/3.2)*3.2);
       vec3 g1=pow(texture2D(tGrass,w*.42).rgb,vec3(2.2)),g2=pow(texture2D(tGrass,mat2(.6,.8,-.8,.6)*w*.13).rgb,vec3(2.2));float bl=clamp(dot(g1,vec3(5.)),0.,1.);float mow=.5+.5*smoothstep(-.15,.15,sin(s*.36));
-      vec3 gc=(g1*.75+g2*.45)*vec3(.62,1.25,.55)*(.72+.5*big)*(.86+.2*mow);gc=mix(gc,vec3(.03,.025,.016)*(.6+.7*bl),smoothstep(.66,.8,n2(w*.45+5.))*smoothstep(3.,.4,ad-7.8)*.8);
+      vec3 gc=(g1*.75+g2*.45)*vec3(.26,.62,.30)*(.72+.5*big)*(.86+.2*mow);gc=mix(gc,vec3(.03,.025,.016)*(.6+.7*bl),smoothstep(.66,.8,n2(w*.45+5.))*smoothstep(3.,.4,ad-7.8)*.8);
       gc=mix(gc,vec3(.043,.043,.044)*(.6+.35*fine+.5*agg),smoothstep(vC.z-1.5,vC.z-1.35,ad));
       float st=vC.x;vec3 pave=asphalt*vec3(1.12,1.1,1.07)*(.85+.3*mid);pave*=1.-.5*smoothstep(.05,.02,abs(ad-7.9));gc=mix(gc,pave,st);kc=mix(gc,kc,smoothstep(.35,.65,vC.y));
       float dash=smoothstep(.09,.06,abs(abs(d)-2.15))*step(fract(s/7.5),.4)*st;asphalt=mix(asphalt,vec3(.3,.3,.29)*(.6+.6*agg),dash*(.35+.4*smoothstep(.3,.6,n2(w*4.))));
@@ -74,7 +74,7 @@ export function makeWorld(T, renderer) {
       float F=.028+.972*pow(1.-max(V.y,0.),5.);F=mix(F*.8+.03,F+.05,pool);
       vec3 light=vec3(.92,.97,1.05)*(.1+1.3*lamp);
       for(int i=0;i<5;i++){vec2 r=w-uCar[i].xy;if(dot(r,r)>900.)continue;vec2 l=vec2(r.x*uCar[i].z-r.y*uCar[i].w,r.x*uCar[i].w+r.y*uCar[i].z);float sh=smoothstep(1.35,.55,length(l/vec2(2.35,.95)));light*=1.-.82*sh;rf*=1.-.55*sh;
-        vec2 q=w-uTail[i].xy;light+=vec3(1.9,.03,.02)*uTail[i].z/(1.+dot(q,q)*.55);}
+        vec2 q=w-uTail[i].xy;light+=vec3(1.1,.02,.014)*uTail[i].z/(1.+dot(q,q)*.55);}
       vec3 col=alb*light*(1.-.5*wet*road)+rf*F*wet*mix(2.3,1.5,pool);
       // splash glints
       vec2 gc2=w*7.;float gr=h2(floor(gc2)+floor(uTime*15.));float gl=step(.985,gr)*smoothstep(.22,.05,length(fract(gc2)-.5))*smoothstep(26.,5.,dist)*road;col+=gl*.16*lamp*uRain;
@@ -123,7 +123,7 @@ export function makeWorld(T, renderer) {
     for (const x of [-5, 0]) { put(new THREE.BoxGeometry(.16, .16, 14), x, 12.9, 5.6, truss, q * -.07); put(new THREE.BoxGeometry(.2, 13, .2), x, 6.5, 12.2, truss); put(new THREE.BoxGeometry(.12, 7, .12), x, 10.2, 9.6, truss, q * .9); }
     for (const x of [-3.2, 0, 3.2]) put(new THREE.BoxGeometry(1.7, .06, .16), x, 12.75, 1.5, strips);
   }
-  refl.add(new THREE.Mesh(mergeGeometries(conc), new THREE.MeshStandardMaterial({ color: 0x3a3e42, roughness: .85 })), new THREE.Mesh(mergeGeometries(roofs), new THREE.MeshStandardMaterial({ color: 0x3f454b, roughness: .4, metalness: .5 })), new THREE.Mesh(mergeGeometries(truss), steel), new THREE.Mesh(mergeGeometries(strips), new THREE.MeshBasicMaterial({ color: new THREE.Color(4.2, 3.9, 3.3) })));
+  refl.add(new THREE.Mesh(mergeGeometries(conc), weatherWall(new THREE.MeshStandardMaterial({ color: 0x4a4e50, roughness: .85 }))), new THREE.Mesh(mergeGeometries(roofs), new THREE.MeshStandardMaterial({ color: 0x3f454b, roughness: .4, metalness: .5 })), new THREE.Mesh(mergeGeometries(truss), steel), new THREE.Mesh(mergeGeometries(strips), new THREE.MeshBasicMaterial({ color: new THREE.Color(4.2, 3.9, 3.3) })));
   const seats = inst(new THREE.PlaneGeometry(.44, .42), new THREE.MeshStandardMaterial({ roughness: .5, side: THREE.DoubleSide }), seatM.length); seatM.forEach((p, i) => { seats.setMatrixAt(i, M.compose(v3(p[0], p[1], p[2]), Q.setFromEuler(E.set(0, p[3], 0)), v3(1, 1, 1))); seats.setColorAt(i, C.setHex(p[4] % 5 === 0 ? 0x4a4f55 : 0x1a2740)); });
   const cg = new THREE.PlaneGeometry(.86, .86), cell = new Float32Array(who.length); const crowdM = new THREE.MeshBasicMaterial({ map: TX.people(), alphaTest: .5, side: THREE.DoubleSide, color: 0x6d7278 }); crowdM.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float cell;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv=vec2((mod(cell,8.)+uv.x)/8.,1.-(floor(cell/8.)+1.-uv.y)/4.);'); };
   const crowd = inst(cg, crowdM, who.length); who.forEach((p, i) => { cell[i] = p[4]; crowd.setMatrixAt(i, M.compose(v3(p[0], p[1], p[2]), Q.setFromEuler(E.set(0, p[3], 0)), v3(rnd() < .5 ? -1 : 1, 1, 1))); crowd.setColorAt(i, C.setScalar(.55 + rnd() * .55)); }); cg.setAttribute('cell', new THREE.InstancedBufferAttribute(cell, 1));

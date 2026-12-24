@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three'; import { SCAN } from './scans.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'; import { SPEC } from '../physics.js'; import { buildParts, merge } from './car-geo.js'; import AO from './ao.js';
 const FONT = '"Titillium Web", sans-serif', X0 = -2.6, LX = 5.5, HY = 1.1, LZ = 2.0;
 
@@ -49,12 +49,15 @@ function dress(mat, U, kind) {
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float ao;varying float vAO;varying vec3 vO;varying vec3 vON;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAO=ao;vO=position;vON=normal;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vAO;varying vec3 vO;varying vec3 vON;uniform sampler2D uLiv;uniform float uRow,uBead,uT,uLit;${lin}`)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vAO;varying vec3 vO;varying vec3 vON;uniform sampler2D uLiv;uniform float uRow,uBead,uT,uLit;uniform sampler2D uCn;float grime;${lin}`)
       .replace('#include <map_fragment>', kind === 'paint' ? `{vec3 n=normalize(vON);float u=(vO.x+2.6)/5.5;float sd=smoothstep(.5,.66,abs(n.z));
         vec2 us=vec2(u,1.-uRow*(1.-clamp(vO.y/1.1,0.,1.))-(vO.z<0.?uRow:0.));float rw=step(vO.x,-1.9)*step(.7,vO.y);float zz=rw>.5&&n.y<0.?-vO.z:vO.z;vec2 ut=vec2(u,(1.-2.*uRow)*(.5-zz/2.));
-        vec3 a=texture2D(uLiv,us).rgb,b=texture2D(uLiv,ut).rgb;vec3 c=mix(b,a,sd);c=mix(c,vec3(.012),smoothstep(-.35,-.6,n.y)*(1.-rw));diffuseColor.rgb*=c;}` : kind === 'carbon' ? `{vec3 n=abs(normalize(vON));vec2 p=n.y>.6?vO.xz:n.z>.6?vO.xy:vO.zy;vec2 g=p*170.;float fw=length(fwidth(g));vec2 c=floor(g);float tw=mod(c.x+c.y,4.)<2.?0.:1.;vec2 f=fract(g);float th=tw>.5?sin(f.x*3.14):sin(f.y*3.14);float w=mix(.32+.68*tw*th+.25*(1.-tw)*th,.62,smoothstep(.5,1.4,fw));diffuseColor.rgb*=.45+w*1.1;}` : '#include <map_fragment>')
+        vec3 a=texture2D(uLiv,us).rgb,b=texture2D(uLiv,ut).rgb;vec3 c=mix(b,a,sd);c=mix(c,vec3(.012),smoothstep(-.35,-.6,n.y)*(1.-rw));diffuseColor.rgb*=c;
+        {float fx=max(fwidth(vO.x),.0008),w=max(.0035,fx*.8),body=step(abs(vO.z),.72)*step(.16,vO.y)*step(-1.95,vO.x);float g=0.;g=max(g,1.-smoothstep(w*.5,w,abs(vO.x-1.72)));g=max(g,1.-smoothstep(w*.5,w,abs(vO.x-.18)));g=max(g,1.-smoothstep(w*.5,w,abs(vO.x+1.28)));diffuseColor.rgb*=1.-.8*g*body*min(1.,.0035/w+.25);}
+        {vec2 p=abs(n.z)>.5?vO.xy:vO.xz;float a=texture2D(uCn,p*vec2(.35,1.1)).r,b=texture2D(uCn,p*vec2(1.7,2.6)+.4).r;grime=clamp(smoothstep(.62,.08,vO.y)*(.2+.9*(a-.25))+.22*smoothstep(.5,.85,b)*smoothstep(1.,.3,vO.y),0.,.62);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.05,.046,.041),grime);}}` : kind === 'carbon' ? `{vec3 n=abs(normalize(vON));vec2 p=n.y>.6?vO.xz:n.z>.6?vO.xy:vO.zy;vec2 g=p*170.;float fw=length(fwidth(g));vec2 c=floor(g);float tw=mod(c.x+c.y,4.)<2.?0.:1.;vec2 f=fract(g);float th=tw>.5?sin(f.x*3.14):sin(f.y*3.14);float w=mix(.32+.68*tw*th+.25*(1.-tw)*th,.62,smoothstep(.5,1.4,fw));diffuseColor.rgb*=.45+w*1.1;}` : '#include <map_fragment>')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (kind === 'paint' ? 'roughnessFactor=mix(roughnessFactor,.75,grime);' : ''))
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nvec3 wetN=normal;{vec3 n=abs(normalize(vON));vec2 p=n.y>.55?vO.xz:n.z>.55?vO.xy:vO.zy;float fd=smoothstep(.0055,.0016,length(fwidth(p)))*uBead;if(fd>.01){float h=beads(p,uT)*fd*.7;vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);vec3 r1=cross(dy,normal),r2=cross(normal,dx);float dt=dot(dx,r1);vec3 gr=sign(dt)*(dFdx(h)*r1+dFdy(h)*r2);wetN=normalize(abs(dt)*normal-gr);normal=normalize(mix(normal,wetN,.35));}}`)
-      .replace('#include <clearcoat_normal_fragment_begin>', '#include <clearcoat_normal_fragment_begin>\n').replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\n#ifdef USE_CLEARCOAT\nclearcoatNormal=wetN;\n#endif')
+      .replace('#include <clearcoat_normal_fragment_begin>', '#include <clearcoat_normal_fragment_begin>\n').replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\n#ifdef USE_CLEARCOAT\nclearcoatNormal=normalize(mix(normal,wetN,.55));\n#endif')
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n{float o=vAO*vAO*(1.4-.4*vAO);reflectedLight.indirectDiffuse*=o;reflectedLight.indirectSpecular*=mix(.12,1.,smoothstep(.1,.75,vAO))*uLit;reflectedLight.directDiffuse*=mix(.35,1.,vAO);reflectedLight.directSpecular*=mix(.2,1.,vAO);
         #ifdef USE_CLEARCOAT
         clearcoatSpecularIndirect*=mix(.08,1.,smoothstep(.15,.8,vAO))*uLit;
@@ -97,7 +100,7 @@ function parts() {
 
 export function makeCarModel(team, size = 1536) {
   const P = parts(), g = new THREE.Group(), body = new THREE.Group(), liv = livery(team, size); g.add(body);
-  const U = { uLiv: { value: liv }, uRow: { value: liv.userData.r }, uBead: { value: 1 }, uT: { value: 0 }, uLit: { value: 1 } };
+  const U = { uCn: { value: SCAN.concrete }, uLiv: { value: liv }, uRow: { value: liv.userData.r }, uBead: { value: 1 }, uT: { value: 0 }, uLit: { value: 1 } };
   const paint = dress(new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: team.rough, metalness: .12, clearcoat: team.coat, clearcoatRoughness: .05, side: THREE.DoubleSide }), U, 'paint');
   const carbon = dress(new THREE.MeshPhysicalMaterial({ color: 0x0e0f11, roughness: .42, metalness: .25, clearcoat: .55, clearcoatRoughness: .12, side: THREE.DoubleSide }), U, 'carbon');
   const plain = (col, r, m = 0, o = {}) => dress(new THREE.MeshPhysicalMaterial({ color: col, roughness: r, metalness: m, side: THREE.DoubleSide, ...o }), U, 'plain');
@@ -117,7 +120,7 @@ const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), Y = new THREE.Ve
 export function poseCar(g, p, time, wet = 1, lamp = 1, phase = 0) {
   const u = g.userData; g.position.set(p.x, 0, -p.y); g.rotation.y = p.h; u.body.rotation.set(p.roll, 0, p.pitch); u.body.position.y = p.heave;
   u.wheels.forEach((w, i) => { if (i < 2) w.h.rotation.y = p.steer; w.s.rotation.z = -p.spin[i]; });
-  const on = wet > .2 && (time * 4) % 1 < .55; u.tailM.color.setRGB(on ? 14 : .5, on ? .35 : .01, on ? .25 : .01);
+  const on = wet > .2 && (time * 4) % 1 < .55; u.tailM.color.setRGB(on ? 7.5 : .5, on ? .16 : .01, on ? .1 : .01);
   u.U.uBead.value = Math.min(1, wet * 1.4); u.U.uT.value = time % 600; u.U.uLit.value = .55 + .6 * lamp;
   // lamps sweep over the bodywork as the car passes under them
   qa.setFromAxisAngle(Y, p.h).multiply(qb.setFromAxisAngle(Zv, phase)); for (const m of u.env) m.envMapRotation.setFromQuaternion(qa); return on;
