@@ -13,7 +13,7 @@ export const outside = ([cx, cy, w, d, a], x, y) => { const c = Math.cos(a), s =
 export const footprints = [...TOWERS.map(([a, b, c, d]) => [(a + b) / 2, (c + d) / 2, b - a, d - c, 0]), ...ANGLED];
 
 export function hanoi(K) {
-  const { T, refl, basic, std, add, v3, clear, pushBox, PAL, HOUSE, ROOF, ps, facadeDay } = K;
+  const { T, refl, basic, std, add, v3, clear, pushBox, PAL, HOUSE, ROOF, ps, facadeDay, boxes } = K;
   for (const [x0, x1, y0, y1, f] of TOWERS) { pushBox(x0, x1, y0, y1, f * 3.3 + 3, PAL[Math.floor(rnd() * 4)]); if (f > 11) pushBox(x0 + (x1 - x0) * .3, x0 + (x1 - x0) * .7, y0 + (y1 - y0) * .3, y0 + (y1 - y0) * .7, f * 3.3 + 8, [.5, .5, .5]); }
   for (const [x, y, w, d, a, f] of ANGLED) { pushBox(-w / 2, w / 2, -d / 2, d / 2, f * 3.3 + 3, PAL[0]); boxes.at(-1).rotateY(a).translate(x, 0, -y); }
   // tube houses of Phu Do and Me Tri: narrow fronts, three to six floors

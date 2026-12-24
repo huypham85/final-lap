@@ -1,6 +1,6 @@
 # Final Lap
 
-A sim racing game set on the Hanoi Circuit, by night or by day. It runs entirely in the browser, with a keyboard or an Xbox controller.
+A sim racing game on the Hanoi Circuit, Marina Bay, the Las Vegas Strip and Yas Marina, by night or by day. It runs entirely in the browser, with a keyboard or an Xbox controller.
 
 [![Racing on the Hanoi Circuit at night, with a pit stop for new tyres](docs/demo.webp)](https://final-lap-hanoi.vercel.app)
 
@@ -11,13 +11,18 @@ Hanoi built this circuit for a 2020 Formula 1 race that was cancelled. I'm an F1
 ## What's in it
 
 - The 5.607 km, 23-turn layout, run anticlockwise, with My Dinh National Stadium, the pit building and the surrounding tower blocks
+- Three more circuits, each with its own layout, pit lane, landmarks and flags: Marina Bay (4.928 km, 19 turns), Las Vegas (6.201 km, 17 turns) and Yas Marina (5.281 km, 16 turns)
+- Qualifying: one session, or Q1, Q2 and Q3 with the slowest cars going out. The result sets the grid, and a lap that breaks track limits is deleted
+- Your own race number and helmet: ten designs in 15 colours, with six visor tints
+- Crashes that depend on what touches what. Wings break off, tyres puncture, suspension bends and wheels can climb over each other. A new nose costs about 8 seconds in the pits, and a broken suspension ends your race. Damage can be reduced or switched off
+- A safety car when a car stops on track: the field queues up behind it, nobody may pass, a pit stop costs less, and the race restarts at the line. With few laps left it is a virtual safety car instead. Now and then a rival's engine fails
 - Dry, light rain, heavy rain and changeable weather. Water on the road changes grip, braking distances and how much you can see
 - Night under floodlights or day in the sun, in any weather
 - Two players on one screen: one on the keyboard, one on a gamepad, driving for the same team or for two different ones
 - 1 to 10 opponents, four difficulty levels, races from 1 to 20 laps, and free practice
 - Soft, medium, hard, intermediate and wet tyres that heat up and wear out. A dry race of 5 laps or more needs two different compounds
 - Worn tyres lose grip: about 4% at half tread, 27% with none left. Sliding wears them, and an overheated tyre wears faster. Its gauge gets a red outline
-- Track limits: three warnings for putting all four wheels over the white line, then 5 seconds each time. You can turn this off in the menu
+- Track limits: three warnings for putting all four wheels over the white line, then 5 seconds each time. You can turn this off under Rules and tyres
 - Pit stops: drive into the lane at 80 km/h, stop at your team's garage and a 16-person crew changes all four wheels
 - Tyre slip, downforce, slipstream and a battery boost, simulated 240 times a second
 - Optional steering assist, traction control, anti-lock brakes, automatic gearbox and racing line, plus adjustable brake power and response
@@ -90,6 +95,6 @@ The code is under the [MIT License](LICENSE). It does not cover the map data, th
 
 ## Credits
 
-Circuit and city map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [ODbL](https://opendatacommons.org/licenses/odbl/). Scanned surfaces and trees are from [Poly Haven](https://polyhaven.com), under CC0. The people are made with [MakeHuman](https://static.makehumancommunity.org) and its CC0 assets. The typeface is Titillium Web, under the SIL Open Font License.
+The outlines of Marina Bay, Las Vegas and Yas Marina come from [f1-circuits](https://github.com/bacinger/f1-circuits) by Tomislav Bacinger, under the MIT License. Their buildings are simplified, but stand at their true coordinates. Hanoi circuit and city map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [ODbL](https://opendatacommons.org/licenses/odbl/). Scanned surfaces and trees are from [Poly Haven](https://polyhaven.com), under CC0. The people are made with [MakeHuman](https://static.makehumancommunity.org) and its CC0 assets. The typeface is Titillium Web, under the SIL Open Font License.
 
 This is a fan project. It is not affiliated with or endorsed by Formula 1, the FIA, the Hanoi Circuit or any team. Team names belong to their owners.

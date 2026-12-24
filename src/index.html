@@ -5,11 +5,11 @@
 <body data-screen="load" data-dev="kb">
 <canvas id="gl" aria-label="Race track"></canvas><div id="shade"></div>
 <div id="hud" aria-hidden="true">
-  <div class="tower"><div class="tlap"><u id="who"></u><span id="lapL">Lap</span><b id="lap">1</b><i id="lapN">/3</i></div><div id="rows"></div></div>
+  <div class="tower"><div class="tlap"><u id="who"></u><span id="lapL">Lap</span><b id="lap">1</b><i id="lapN">/3</i></div><div id="scP"></div><div id="rows"></div></div>
   <div class="times"><div class="cur" id="tCur">0:00.0</div><div class="secs"><i id="s0">S1</i><i id="s1">S2</i><i id="s2">S3</i></div>
     <dl><dt>Last</dt><dd id="tLast">–</dd><dt>Best</dt><dd id="tBest">–</dd><dt>Track</dt><dd id="tRoad">–</dd></dl></div>
   <div class="tyre"><div class="t1"><span id="tyB"></span><b id="tyN"></b><div class="ws"><i id="w0"></i><i id="w1"></i><i id="w2"></i><i id="w3"></i></div><em id="tyL"></em></div>
-    <div class="t2" id="tyP"><span id="tyK"></span><b id="tyS">Pit stop</b><span id="tyJ"></span><span id="tyT"></span></div></div>
+    <div class="t2" id="tyP"><span id="tyK"></span><b id="tyS">Pit stop</b><span id="tyJ"></span><span id="tyT"></span></div><div class="t2" id="dmP"><b id="dmT"></b></div></div>
   <div id="lightsH"><i></i><i></i><i></i><i></i><i></i></div><div id="msg" role="status"></div>
   <svg id="map" viewBox="0 0 200 140"><path id="mapB"/><path id="mapP"/><path id="mapS"/><g id="mapC"></g></svg>
   <svg id="dash" viewBox="0 0 240 240">
@@ -21,8 +21,11 @@
   </svg>
 </div>
 <main id="menu" class="panel"><h1>Final Lap</h1><p class="venue" id="venue"></p><p id="menuN" class="hint" role="status"></p><div id="menuL" class="list"></div></main>
+<section id="rules" class="panel"><h2>Rules and tyres</h2><div id="rulL" class="list"></div></section>
+<section id="driver" class="panel"><h2>Helmet and number</h2><div id="drvL" class="list"></div></section>
+<section id="quali" class="panel wide"><h2 id="quaH"></h2><table id="quaT"></table><div id="quaL" class="list across"></div></section>
 <section id="settings" class="panel wide"><h2>Settings</h2><div id="setL" class="list"></div><p id="hint" class="hint"></p></section>
-<section id="controls" class="panel wide"><h2>Controls</h2><p id="padS" class="hint"></p><table id="ctlT"></table><p class="credit">Circuit and city map data © OpenStreetMap contributors</p><div id="ctlL" class="list"></div></section>
+<section id="controls" class="panel wide"><h2>Controls</h2><p id="padS" class="hint"></p><table id="ctlT"></table><p class="credit">Hanoi map data © OpenStreetMap contributors. Other circuit outlines from f1-circuits by Tomislav Bacinger (MIT)</p><div id="ctlL" class="list"></div></section>
 <section id="pause" class="panel"><h2>Paused</h2><p id="pauseN" class="hint"></p><div id="pauL" class="list"></div></section>
 <section id="result" class="panel wide"><h2 id="resH"></h2><table id="resT"></table><div id="resL" class="list across"></div></section>
 <button id="fs" title="Full screen (G)">Full screen</button><footer id="keys"></footer><div id="replay">Replay</div><div id="load"><b>Final Lap</b><span id="loadT">Building the circuit</span></div>

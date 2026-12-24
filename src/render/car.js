@@ -1,6 +1,6 @@
 import { COMP } from '../tyres.js';
 import * as THREE from 'three'; import { SCAN } from './scans.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'; import { SPEC } from '../physics.js'; import { buildParts, merge } from './car-geo.js'; import AO from './ao.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'; import { SPEC } from '../physics.js'; import { buildParts, merge } from './car-geo.js'; import AO from './ao.js'; import { COLOURS, DESIGNS, VISORS, paintHelmet, paintVisor } from './helmet.js';
 const FONT = '"Titillium Web", sans-serif', X0 = -2.6, LX = 5.5, HY = 1.1, LZ = 2.0;
 
 // ---------- livery: one canvas per team, projected from the sides and from above
@@ -49,8 +49,11 @@ float beads(vec2 p,float t){float h=0.;for(int i=0;i<3;i++){float s=i==0?34.:i==
 function dress(mat, U, kind) {
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float ao;varying float vAO;varying vec3 vO;varying vec3 vON;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAO=ao;vO=position;vON=normal;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vAO;varying vec3 vO;varying vec3 vON;uniform sampler2D uLiv;uniform float uRow,uBead,uT,uLit;uniform sampler2D uCn;float grime;${lin}`)
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float ao;varying float vAO;varying vec3 vO;varying vec3 vON;uniform vec4 uDm;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAO=ao;vO=position;vON=normal;if(position.x>2.1&&position.y<.45)transformed.y-=.07*(position.z<0.?uDm.x:uDm.y)*abs(position.z);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vAO;varying vec3 vO;varying vec3 vON;uniform sampler2D uLiv;uniform float uRow,uBead,uT,uLit;uniform sampler2D uCn;uniform vec4 uDm;float grime;${lin}`)
+      // broken carbon: wings are lost from the tips inwards, along a ragged edge
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+{float az=abs(vO.z);if((vO.x>2.1||vO.x>1.9&&az>.9)&&vO.y<.45){float d=vO.z<0.?uDm.x:uDm.y;if(d>.12&&az+.1*cH(floor(vO.xy*vec2(26.,34.)))-.05>mix(1.,.15,smoothstep(.1,.9,d)))discard;}if(uDm.z>.35&&vO.x<-2.12&&vO.y>.48&&az+.12*cH(floor(vO.xy*24.))-.05>mix(.56,.02,smoothstep(.35,1.,uDm.z)))discard;}`)
       .replace('#include <map_fragment>', kind === 'paint' ? `{vec3 n=normalize(vON);float u=(vO.x+2.6)/5.5;float sd=smoothstep(.5,.66,abs(n.z));
         vec2 us=vec2(u,1.-uRow*(1.-clamp(vO.y/1.1,0.,1.))-(vO.z<0.?uRow:0.));float rw=step(vO.x,-1.9)*step(.7,vO.y);float zz=rw>.5&&n.y<0.?-vO.z:vO.z;vec2 ut=vec2(u,(1.-2.*uRow)*(.5-zz/2.));
         vec3 a=texture2D(uLiv,us).rgb,b=texture2D(uLiv,ut).rgb;vec3 c=mix(b,a,sd);c=mix(c,vec3(.012),smoothstep(-.35,-.6,n.y)*(1.-rw));diffuseColor.rgb*=c;
@@ -102,24 +105,30 @@ function parts() {
 
 export function makeCarModel(team, size = 1536) {
   const P = parts(), g = new THREE.Group(), body = new THREE.Group(), liv = livery(team, size); g.add(body);
-  const U = { uCn: { value: SCAN.concrete }, uLiv: { value: liv }, uRow: { value: liv.userData.r }, uBead: { value: 1 }, uT: { value: 0 }, uLit: { value: 1 } };
+  const U = { uCn: { value: SCAN.concrete }, uLiv: { value: liv }, uRow: { value: liv.userData.r }, uBead: { value: 1 }, uT: { value: 0 }, uLit: { value: 1 }, uDm: { value: new THREE.Vector4() } };
   const paint = dress(new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: team.rough, metalness: .12, clearcoat: team.coat, clearcoatRoughness: .11, side: THREE.DoubleSide }), U, 'paint');
   const carbon = dress(new THREE.MeshPhysicalMaterial({ color: 0x0e0f11, roughness: .42, metalness: .25, clearcoat: .55, clearcoatRoughness: .12, side: THREE.DoubleSide }), U, 'carbon');
   const plain = (col, r, m = 0, o = {}) => dress(new THREE.MeshPhysicalMaterial({ color: col, roughness: r, metalness: m, side: THREE.DoubleSide, ...o }), U, 'plain');
-  const hc = document.createElement('canvas'); hc.width = 512; hc.height = 256; const h = hc.getContext('2d'); h.fillStyle = team.helmet[0]; h.fillRect(0, 0, 512, 256); h.fillStyle = team.helmet[1]; h.fillRect(0, 34, 512, 20); h.fillRect(0, 150, 512, 34); h.fillRect(0, 0, 512, 12); h.font = `900 52px ${FONT}`; h.textAlign = 'center'; for (const x of [128, 384]) h.fillText(team.num, x, 118); const ht = new THREE.CanvasTexture(hc); ht.colorSpace = THREE.SRGBColorSpace;
-  const mats = { paint, carbon, dark: plain(0xffffff, .62, .1, { vertexColors: true }), helmet: new THREE.MeshPhysicalMaterial({ map: ht, roughness: .32, clearcoat: .7, clearcoatRoughness: .16 }), visor: new THREE.MeshPhysicalMaterial({ color: 0x06070a, roughness: .04, metalness: .9 }) };
+  const mats = { paint, carbon, dark: plain(0xffffff, .62, .1, { vertexColors: true }), helmet: new THREE.MeshPhysicalMaterial({ roughness: .3, clearcoat: .8, clearcoatRoughness: .1 }), visor: new THREE.MeshPhysicalMaterial({ roughness: .05, metalness: .85 }) };
   // the driver's camera sits right behind the helmet: an uncapped glint there blooms over the whole screen
   for (const m of [mats.helmet, mats.visor]) { m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight=min(outgoingLight,vec3(1.1));\n#include <opaque_fragment>'); }; m.customProgramCacheKey = () => 'helmet'; }
   for (const k in mats) { const m = new THREE.Mesh(P[k], mats[k]); m.castShadow = true; m.receiveShadow = true; m.name = k; body.add(m); }
   const sc = document.createElement('canvas'); sc.width = 128; sc.height = 64; const st = new THREE.CanvasTexture(sc); st.colorSpace = THREE.SRGBColorSpace; const screen = new THREE.Mesh(new THREE.PlaneGeometry(.115, .058), new THREE.MeshBasicMaterial({ map: st, color: 0xcccccc })); screen.position.set(.481, .735, 0); screen.rotation.set(0, -Math.PI / 2, 0); screen.rotateX(-.35); body.add(screen);
-  const led = new THREE.MeshBasicMaterial({ color: new THREE.Color(4.5, 4.9, 5.4) }); body.add(new THREE.Mesh(P.led, led));
+  const led = new THREE.MeshBasicMaterial({ color: new THREE.Color(4.5, 4.9, 5.4) }); const leds = new THREE.Mesh(P.led, led); body.add(leds);
   const tailM = new THREE.MeshBasicMaterial({ color: 0xff0000 }), tail = new THREE.Mesh(P.tail, tailM); body.add(tail);
   tailM.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvL=position;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vL;').replace('#include <map_fragment>', 'vec2 lg=vec2(vL.z,vL.y-.275)*vec2(50.,45.);float lw=length(fwidth(lg));float ld=smoothstep(.42,.2,length(fract(lg)-.5));diffuseColor.rgb*=mix(.1+1.5*ld,.5,smoothstep(.35,1.1,lw));'); };
   const spun = [0, 1].map(() => ({ value: 0 })), smear = (m, i, code) => { m.onBeforeCompile = sh => { sh.uniforms.uSp = spun[i]; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSp;').replace('#include <map_fragment>', `{vec4 q=vec4(0.);float jt=fract(sin(dot(gl_FragCoord.xy,vec2(12.98,78.23)))*43758.5);for(int i=0;i<10;i++){float k=(float(i)+jt)/10.-.5;${code}}diffuseColor*=q/10.;}`); }; m.customProgramCacheKey = () => 'spin' + i; return m; };
   const rubber = new THREE.MeshStandardMaterial({ roughness: .5, side: THREE.DoubleSide }), rimM = new THREE.MeshStandardMaterial({ map: rimTexture(team), roughness: .35, metalness: .65 }), lipM = new THREE.MeshStandardMaterial({ color: 0x17181b, roughness: .35, metalness: .8, side: THREE.DoubleSide });
   smear(rubber, 0, 'q+=texture2D(map,vMapUv+vec2(k*uSp/6.283,0.));'); smear(rimM, 1, 'float a=k*uSp,c=cos(a),s=sin(a);vec2 p=vMapUv-.5;q+=texture2D(map,mat2(c,s,-s,c)*p+.5);');
   const wheels = [0, 1, 2, 3].map(i => { const f = i < 2, q = P.wheel[f ? 0 : 1], hub = new THREE.Group(), s = new THREE.Group(); hub.position.set(f ? SPEC.a : -SPEC.b, SPEC.R, (i % 2 ? 1 : -1) * SPEC.tw); hub.add(s); for (const m of [new THREE.Mesh(q.g, rubber), new THREE.Mesh(q.d, rimM), new THREE.Mesh(q.lip, lipM)]) { m.castShadow = m.receiveShadow = true; s.add(m); } g.add(hub); return { h: hub, s }; });
-  const env = [...Object.values(mats), rubber, rimM, lipM]; g.userData = { body, wheels, tailM, spun, rubber, U, env, fine: [screen, ...body.children.filter(m => m.name === 'visor'), ...wheels.map(w => w.s.children[2])], screen: { c: sc, t: st, last: '' } }; return g;
+  const env = [...Object.values(mats), rubber, rimM, lipM]; g.userData = { num: team.num, team, size, mats, leds, body, wheels, tailM, spun, rubber, U, env, fine: [screen, ...body.children.filter(m => m.name === 'visor'), ...wheels.map(w => w.s.children[2])], screen: { c: sc, t: st, last: '' } }; setLook(g, null); return g;
+}
+// number and helmet: a player's own, or the team's when look is null
+export function setLook(g, look) {
+  const u = g.userData, key = JSON.stringify(look || 0); if (u.look === key) return; u.look = key; const T0 = u.team, num = look?.num ? String(look.num) : T0.num, M = u.mats;
+  if (u.num !== num) { u.num = num; u.U.uLiv.value?.dispose(); u.U.uLiv.value = livery({ ...T0, num }, u.size); }
+  const own = look && look.hel, c = own ? [look.c1, look.c2, look.c3].map(i => COLOURS[i][1]) : [T0.helmet[0], T0.helmet[1], T0.helmet[1]]; M.helmet.map?.dispose(); M.visor.map?.dispose();
+  M.helmet.map = paintHelmet(own ? DESIGNS[look.hel] : 'Bands', c, num); M.visor.map = paintVisor(VISORS[look ? look.vis : 0][1], c[1]); M.helmet.needsUpdate = M.visor.needsUpdate = true;
 }
 export function setEnv(g, tex) { g.userData.env.forEach(m => { m.envMap = tex; m.needsUpdate = true; }); }
 // a loose wheel for the pit crew, and how high the car is on its jacks through a stop (0..1)
@@ -130,8 +139,9 @@ export const warmTyres = () => Object.keys(COMP).forEach(tyre);
 export function fitTyres(g, kind) { if (g.userData.fit === kind) return; g.userData.fit = kind; const { t, bt } = tyre(kind), r = g.userData.rubber; r.map = t; r.bumpMap = bt; r.bumpScale = COMP[kind].slick ? 0 : kind === 'W' ? 5 : 3; r.roughness = COMP[kind].slick ? .62 : .46; r.needsUpdate = true; }
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), Zv = new THREE.Vector3(0, 0, 1);
 export function poseCar(g, p, time, wet = 1, lamp = 1, phase = 0, day = false) {
-  const u = g.userData; const sv = p.sv || 0, up = sv ? LIFT(sv) * .07 : 0, bare = sv > .15 && sv < .615; g.position.set(p.x, up, -p.y); g.rotation.y = p.h; u.body.rotation.set(p.roll, 0, p.pitch); u.body.position.y = p.heave;
-  u.wheels.forEach((w, i) => { if (i < 2) w.h.rotation.y = p.steer; w.h.visible = !bare; w.s.rotation.z = -p.spin[i]; });
+  const u = g.userData; const sv = p.sv || 0, up = sv ? LIFT(sv) * .07 : 0, bare = sv > .15 && sv < .615, dm = p.dm; g.position.set(p.x, up + (p.z || 0), -p.y); g.rotation.set(p.tr || 0, p.h, p.tp || 0, 'YXZ'); u.body.rotation.set(p.roll, 0, p.pitch); u.body.position.y = p.heave;
+  u.wheels.forEach((w, i) => { const bent = dm && !bare ? dm.sus[i] : 0, flat = dm && dm.flat[i]; w.h.rotation.set(bent * (i % 2 ? .34 : -.34), (i < 2 ? p.steer : 0) + bent * (i % 2 ? -.22 : .22), 0); w.h.position.y = SPEC.R - (flat ? .035 : 0); w.h.scale.y = flat ? .9 : 1; w.h.visible = !bare; w.s.rotation.z = -p.spin[i]; });
+  if (dm) { u.U.uDm.value.set(dm.wing[0], dm.wing[1], dm.rear, 0); u.leds.visible = dm.wing[0] < .12 && dm.wing[1] < .12; } else if (u.U.uDm.value.lengthSq()) { u.U.uDm.value.set(0, 0, 0, 0); u.leds.visible = true; }
   for (const s of u.spun) s.value = Math.min(2.4, Math.abs(p.v || 0) / .33 / 125);
   const on = wet > .2 && (time * 4) % 1 < .55; u.tailM.color.setRGB(on ? 7.5 : .5, on ? .16 : .01, on ? .1 : .01);
   u.U.uBead.value = Math.min(1, wet * 1.4); u.U.uT.value = time % 600; u.U.uLit.value = day ? 1 : .55 + .6 * lamp;

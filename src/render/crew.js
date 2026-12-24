@@ -30,6 +30,7 @@ export function makeCrew(refl, max) {
   const skinV = `uniform sampler2D uB;attribute vec4 bI,bW,pa;attribute float row;mat4 bone(float b){int x=int(b)*3,y=int(row+.5);vec4 a=texelFetch(uB,ivec2(x,y),0),c=texelFetch(uB,ivec2(x+1,y),0),d=texelFetch(uB,ivec2(x+2,y),0);return mat4(a.x,c.x,d.x,0.,a.y,c.y,d.y,0.,a.z,c.z,d.z,0.,a.w,c.w,d.w,1.);}
     mat4 skinM(){return bone(bI.x)*bW.x+bone(bI.y)*bW.y+bone(bI.z)*bW.z+bone(bI.w)*bW.w;}`;
   const mat = new THREE.MeshStandardMaterial({ roughness: .82, metalness: 0 });
+  mat.userData.held = U; // textures freeWorld cannot see from outside
   mat.onBeforeCompile = sh => { Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${skinV}attribute vec4 cA,cB;varying vec3 bp;varying vec2 su;varying vec2 pt;varying vec4 vA,vB;varying mat3 vS;`)
       .replace('#include <beginnormal_vertex>', 'mat4 sk=skinM();vec3 objectNormal=mat3(sk)*normal.xyz;vS=normalMatrix*mat3(instanceMatrix)*mat3(sk);bp=position;su=uv;pt=pa.xy;vA=cA;vB=cB;').replace('#include <begin_vertex>', 'vec3 transformed=(sk*vec4(position,1.)).xyz;');

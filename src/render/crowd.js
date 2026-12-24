@@ -14,6 +14,7 @@ export function makeCrowd(who, time) {
   const U = { ct: time, cars: { value: Array.from({ length: MAXCARS }, () => new THREE.Vector3(1e6, 1e6, 0)) } };
   const g = new THREE.PlaneGeometry(1, 1).translate(.5, .5, 0), n = who.length, a = new Float32Array(n * 2), tint = new Float32Array(n * 3), dc = new Float32Array(n * 3);
   const mat = new THREE.MeshBasicMaterial({ map, alphaTest: .45, side: THREE.DoubleSide, alphaToCoverage: true });
+  mat.userData.held = U; // textures freeWorld cannot see from outside
   mat.onBeforeCompile = sh => { Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
       attribute vec2 cl;attribute vec3 tn;uniform float ct;uniform vec3 cars[${MAXCARS}];varying vec2 uA,uB;varying float mixF;varying vec3 vTn;

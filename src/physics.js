@@ -1,7 +1,7 @@
 // Four-wheel vehicle model, 240 Hz. Each tyre has its own load, spin and
 // combined longitudinal/lateral slip, so lock-ups, wheelspin, understeer and
 // slides come out of the tyre forces and are never scripted.
-import { HALF_WIDTH, KERB } from './track.js'; import { gripOf, wearGrip, heatGrip, wearRate, wearHeat, AQUA } from './tyres.js';
+import { HALF_WIDTH, KERB } from './track.js'; import { hitWall } from './contact.js'; import { gripOf, wearGrip, heatGrip, wearRate, wearHeat, AQUA } from './tyres.js';
 export const DT = 1 / 240, G = 9.81;
 export const SPEC = { m: 800, Iz: 1150, a: 1.92, b: 1.68, tw: .8, h: .29, R: .34, ClA: 4.0, CdA: 1.3, aeroFront: .425, L: 3.6, len: 2.7, wid: .98, brakeT: 9600, bias: .56, maxLock: .42 };
 const S = SPEC, C = 1.45, B = Math.tan(Math.PI / (2 * C)), KP = .1, AP = [.125, .112], RHO = 1.2;
@@ -16,10 +16,10 @@ const RUB = [3000, 9000]; // watts of rubbing on a front and a rear tyre over a 
 export function makeCar() {
   return { speed: 0, u: 0, v: 0, x: 0, y: 0, h: 0, vx: 0, vy: 0, r: 0, w: [0, 0, 0, 0], ax: 0, ay: 0, steer: 0, gear: 1, rpm: 4000, shiftT: 0, sinceShift: 9, revT: 0, slip: [0, 0, 0, 0], kap: [0, 0, 0, 0], load: [0, 0, 0, 0], surf: [0, 0, 0, 0], waterAt: [0, 0, 0, 0],
     i: -1, s: 0, d: 0, tow: 0, tcOn: 0, absOn: 0, hit: 0, throttle: 0, brake: 0, grip: 1, tyre: null, tf: [1, 1, 1, 1], tg: 1, limit: 0, wide: false, spinA: [0, 0, 0, 0],
-    valve: 1, batt: 1, boosting: 0, ctl: { boost: false, steer: 0, throttle: 0, brake: 0, up: false, down: false }, assist: { tc: 1, abs: 1, steer: 1, auto: true, brk: 1 } };
+    z: 0, vz: 0, tr: 0, tp: 0, wr: 0, wp: 0, dmg: null, frail: 0, bang: [], out: false, gone: false, valve: 1, batt: 1, boosting: 0, ctl: { boost: false, steer: 0, throttle: 0, brake: 0, up: false, down: false }, assist: { tc: 1, abs: 1, steer: 1, auto: true, brk: 1 } };
 }
 export function placeCar(c, T, s, d, v = 0) {
-  const p = T.at(s, d); Object.assign(c, { speed: v, u: v, v: 0, tow: 0, x: p.x, y: p.y, h: p.h, vx: v * p.tx, vy: v * p.ty, r: 0, ax: 0, ay: 0, steer: 0, gear: 1, rpm: 4000, shiftT: 0, revT: 0, sinceShift: 9, hit: 0 });
+  const p = T.at(s, d); Object.assign(c, { speed: v, u: v, v: 0, tow: 0, x: p.x, y: p.y, h: p.h, vx: v * p.tx, vy: v * p.ty, r: 0, ax: 0, ay: 0, steer: 0, gear: 1, rpm: 4000, shiftT: 0, revT: 0, sinceShift: 9, hit: 0, z: 0, vz: 0, tr: 0, tp: 0, wr: 0, wp: 0 });
   c.w = [0, 0, 0, 0].map(() => v / S.R); while (c.gear < 8 && v > TOP[c.gear - 1] * .9) c.gear++;
   const q = T.project(c.x, c.y); c.i = q.i; c.s = q.s; c.d = q.d;
 }
@@ -31,6 +31,8 @@ export function stepCar(c, T, dt = DT) {
   const q = T.project(c.x, c.y, c.i); c.i = q.i; c.s = q.s; c.d = q.d;
   // tyres: compound, wear and heat scale the grip of each corner; without a tyre set it is always 1
   const Yt = c.tyre, tf = c.tf; if (Yt) { const g = gripOf(Yt.k, T.wet); for (let k = 0; k < 4; k++) tf[k] = g * wearGrip(Yt.wear[k]) * heatGrip(Yt.heat[k]); c.tg = (tf[0] + tf[1] + tf[2] + tf[3]) / 4; gr *= c.tg; }
+  // damage: lost wings and a torn floor cost downforce, a flat tyre or a bent arm costs grip on its corner
+  const dm = c.dmg, wl = dm ? (dm.wing[0] + dm.wing[1]) / 2 : 0; if (dm) { if (!Yt) tf.fill(1); for (let k = 0; k < 4; k++) tf[k] *= (1 - .25 * dm.sus[k]) * (dm.flat[k] ? .5 : 1); const h = Math.max(.35, (1 - .2 * wl - .22 * dm.rear - .12 * dm.floor) * (1 - .1 * (dm.sus[0] + dm.sus[1] + dm.sus[2] + dm.sus[3])) * (dm.flat.some(f => f) ? .62 : 1)); c.tg = (Yt ? c.tg : 1) * h; gr *= h; }
   const tnx = -T.TY[c.i], tny = T.TX[c.i];
 
   // gearbox and direction
@@ -68,12 +70,16 @@ export function stepCar(c, T, dt = DT) {
   c.steer += clamp(target - c.steer, -5.5 * dt, 5.5 * dt);
 
   // loads
-  const qd = .5 * RHO * sp * sp, down = qd * S.ClA * (1 - .07 * c.tow), drag = qd * S.CdA * (1 - .36 * c.tow);
-  const lt = S.m * c.ax * S.h / S.L, wf = S.m * G * S.b / S.L + down * S.aeroFront - lt, wrr = S.m * G * S.a / S.L + down * (1 - S.aeroFront) + lt;
+  const qd = .5 * RHO * sp * sp, down = qd * S.ClA * (1 - .07 * c.tow) * (dm ? 1 - .22 * dm.floor : 1), drag = qd * S.CdA * (1 - .36 * c.tow) * (dm ? 1 + .06 * wl - .16 * dm.rear : 1), df = down * S.aeroFront * (1 - .62 * wl), dr = down * (1 - S.aeroFront) * (dm ? 1 - .6 * dm.rear : 1);
+  const lt = S.m * c.ax * S.h / S.L, wf = S.m * G * S.b / S.L + df - lt, wrr = S.m * G * S.a / S.L + dr + lt;
   const lat = S.m * c.ay * S.h / (2 * S.tw);
   // wheel order: FL FR RL RR; left turn (ay>0) loads the right side
   c.load[0] = Math.max(0, wf / 2 - lat * .53); c.load[1] = Math.max(0, wf / 2 + lat * .53);
   c.load[2] = Math.max(0, wrr / 2 - lat * .47); c.load[3] = Math.max(0, wrr / 2 + lat * .47);
+
+  // in the air no tyre does anything; the car comes down on its springs
+  if (c.z > 0 || c.vz > 0) { c.vz -= G * dt; c.z += c.vz * dt; c.tr += c.wr * dt; c.tp += c.wp * dt; if (c.z <= 0) { c.z = 0; c.vz = c.vz < -1.2 ? -c.vz * .22 : 0; c.wr *= .4; c.wp *= .4; } else for (let k = 0; k < 4; k++) c.load[k] *= clamp(1 - c.z / .06, 0, 1); }
+  else if (c.tr || c.tp) { c.wr += (-c.tr * 220 - c.wr * 20) * dt; c.wp += (-c.tp * 220 - c.wp * 20) * dt; c.tr += c.wr * dt; c.tp += c.wp * dt; if (Math.abs(c.tr) + Math.abs(c.tp) + Math.abs(c.wr) + Math.abs(c.wp) < 1e-3) c.tr = c.tp = c.wr = c.wp = 0; }
 
   // driver aids
   const ks = Math.min(c.kap[2], c.kap[3]) < -.0 ? 0 : Math.max(c.kap[2], c.kap[3]);
@@ -105,9 +111,9 @@ export function stepCar(c, T, dt = DT) {
     else if (ad < HALF_WIDTH + KERB && T.kerb[c.i] > .5) { c.surf[k] = 1; mu = 1.12; }
     else if (T.street[c.i]) { c.surf[k] = 0; mu = 1.18; } // dusty asphalt beside the avenue
     else { c.surf[k] = 2; mu = .62; roll = .055; }
-    mu *= T.grip * tf[k] * (f ? 1 : 1.045);
+    if (dm && dm.flat[k]) roll += .09; mu *= T.grip * tf[k] * (f ? 1 : 1.045);
     const Fz = c.load[k]; mu *= clamp(1.05 - .05 * Fz / 2000, .8, 1.06);
-    const V0 = Math.max(Math.abs(px), 3), sx = (c.w[k] * S.R - px) / V0 / KP, sy = py / V0 / AP[f ? 0 : 1], rho = Math.max(Math.hypot(sx, sy), 1e-4);
+    const V0 = Math.max(Math.abs(px), 3), sx = (c.w[k] * S.R - px) / V0 / KP, sy = py / V0 / AP[f ? 0 : 1] + (dm ? dm.sus[k] * (k % 2 ? .4 : -.4) * clamp(px / 10, 0, 1) : 0), rho = Math.max(Math.hypot(sx, sy), 1e-4);
     const F0 = mu * Fz * shape(rho) / rho, Cx = F0 / KP, I = f ? 1.1 : 1.6 + (c.gear > 0 ? .012 * RATIO[c.gear - 1] ** 2 / 2 : 1);
     const D = I + dt * S.R * S.R * Cx / V0;
     const Td = f ? 0 : Tw + (k === 2 ? -lock : lock);
@@ -141,38 +147,7 @@ export function stepCar(c, T, dt = DT) {
   c.speed = sp; c.u = u; c.v = v;
 }
 
-const corners = c => { const cs = Math.cos(c.h), sn = Math.sin(c.h); return [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => [a * S.len * cs - b * S.wid * sn, a * S.len * sn + b * S.wid * cs]); };
-function hitWall(c, T, nx, ny) {
-  if (Math.abs(c.d) < 5.6) return; const zone = T.zone[c.i], lane = zone === 2 && c.d > 10.1, tx0 = T.TX[c.i], ty0 = T.TY[c.i], r0 = zone === 1 ? T.rel(c.s) : 0;
-  for (const [ox, oy] of corners(c)) {
-    const d = (c.x + ox - T.X[c.i]) * nx + (c.y + oy - T.Y[c.i]) * ny, side = d > 0 ? 0 : 1; let sg = -Math.sign(d), Nx = nx * sg, Ny = ny * sg, pen = Math.abs(d) - (side === 0 && (zone === 1 || lane) ? T.out[c.i] : T.wall[side][c.i]);
-    if (lane && T.pit.wall - d > 0) { pen = T.pit.wall - d; Nx = nx; Ny = ny; } // the pit wall, from the lane side
-    else if (zone === 1 && r0 < 0 && d > 9.6 && d < T.pit.wall) { const over = r0 + ox * tx0 + oy * ty0 - T.pit.a; if (over > 0) { pen = over; Nx = -tx0; Ny = -ty0; } } // its nose
-    if (pen <= 0) continue; c.x += Nx * pen; c.y += Ny * pen;
-    const vx = c.vx - c.r * oy, vy = c.vy + c.r * ox, vn = vx * Nx + vy * Ny; if (vn >= 0) continue;
-    const rn = ox * Ny - oy * Nx, j = -(1.2) * vn / (1 / S.m + rn * rn / S.Iz), tx = -Ny, ty = Nx, vt = vx * tx + vy * ty, rt = ox * ty - oy * tx;
-    const jt = clamp(-vt / (1 / S.m + rt * rt / S.Iz), -.18 * j, .18 * j);
-    c.vx += (j * Nx + jt * tx) / S.m; c.vy += (j * Ny + jt * ty) / S.m; c.r += (rn * j + rt * jt) / S.Iz; c.r = clamp(c.r, -4, 4);
-    c.hit = Math.min(1, Math.max(c.hit, -vn / 10));
-  }
-}
-export function collide(a, b) {
-  if (Math.hypot(a.x - b.x, a.y - b.y) > 6) return 0; let max = 0;
-  for (const [p, o] of [[a, b], [b, a]]) {
-    const cs = Math.cos(o.h), sn = Math.sin(o.h);
-    for (const [ox, oy] of corners(p)) {
-      const px = p.x + ox, py = p.y + oy, rx = px - o.x, ry = py - o.y, lx = rx * cs + ry * sn, ly = -rx * sn + ry * cs, ex = S.len - Math.abs(lx), ey = S.wid - Math.abs(ly);
-      if (ex <= 0 || ey <= 0) continue;
-      const side = ey < ex * .8, sx = Math.sign(lx) || 1, sy = Math.sign(ly) || 1, nx = side ? -sn * sy : cs * sx, ny = side ? cs * sy : sn * sx, pen = side ? ey : ex;
-      p.x += nx * pen / 2; p.y += ny * pen / 2; o.x -= nx * pen / 2; o.y -= ny * pen / 2;
-      const vx = p.vx - p.r * oy - (o.vx - o.r * ry), vy = p.vy + p.r * ox - (o.vy + o.r * rx), vn = vx * nx + vy * ny; if (vn >= 0) continue;
-      const r1 = ox * ny - oy * nx, r2 = rx * ny - ry * nx, j = -1.15 * vn / (2 / S.m + (r1 * r1 + r2 * r2) / (S.Iz * 1.6));
-      p.vx += j * nx / S.m; p.vy += j * ny / S.m; p.r += r1 * j / (S.Iz * 1.6); o.vx -= j * nx / S.m; o.vy -= j * ny / S.m; o.r -= r2 * j / (S.Iz * 1.6);
-      max = Math.max(max, -vn); p.hit = o.hit = Math.min(1, Math.max(p.hit, -vn / 8));
-    }
-  }
-  return max;
-}
+export { collide } from './contact.js';
 
 // Hole in the air behind another car: less drag, and a little less downforce.
 export function slipstream(c, others) {

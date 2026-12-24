@@ -17,8 +17,8 @@ const ledPanel = m => { m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexS
 
 // hand the graphics memory of a finished circuit back
 export function freeWorld(W) {
-  W.scene.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); for (const m of [o.material].flat()) if (m) { for (const v of [...Object.values(m), ...Object.values(m.uniforms || {}).map(u => u?.value)]) if (v?.isTexture) v.dispose(); m.dispose(); } });
-  W.maps.forEach(t => t.dispose()); clearDay();
+  W.scene.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); for (const m of [o.material].flat()) if (m) { for (const v of [...Object.values(m), ...Object.values(m.uniforms || {}).map(u => u?.value), ...Object.values(m.userData.held || {}).map(u => u?.value)]) if (v?.isTexture) v.dispose(); m.dispose(); } });
+  W.maps.forEach(t => t.dispose()); for (const k in W.U) if (k !== 'uRefl' && W.U[k].value?.isTexture) W.U[k].value.dispose(); clearDay();
 }
 export function makeWorld(T, renderer) {
   TX.reseed(); const V = T.venue;
@@ -155,7 +155,9 @@ export function makeWorld(T, renderer) {
   const lights = [0, 1, 2, 3, 4].map(i => { bx(.24, 1.35, .66, -.6, 6.0, (i - 2) * .9, darkSteel); const m = new THREE.MeshBasicMaterial({ color: 0x140202 }); m.userData.day = 1; for (const y of [5.72, 6.28]) { const o = new THREE.Mesh(new THREE.CylinderGeometry(.21, .21, .06, 24).rotateZ(Math.PI / 2), m); o.position.set(-.74, y, (i - 2) * .9); gantry.add(o); } return m; });
   refl.add(gantry);
   // --- marshal light panels
-  const pn = 40, pan = inst(new THREE.BoxGeometry(1.1, .8, .12), darkSteel, pn), panL = inst(new THREE.PlaneGeometry(.96, .66), ledPanel(dayMat(new THREE.MeshBasicMaterial({ color: new THREE.Color(.04, .85, .22), side: THREE.DoubleSide }), new THREE.Color(.05, 1.1, .3))), pn); for (let i = 0; i < pn; i++) { const p = T.at(T.startS + 60 + i * T.length / pn, (i % 2 ? 1 : -1) * (T.edge(T.startS + 60 + i * T.length / pn, i % 2 ? 1 : -1) + .1)); Q.setFromEuler(E.set(0, p.h - Math.PI / 2, 0)); pan.setMatrixAt(i, M.compose(v3(p.x, 2.3, -p.y), Q, v3(1, 1, 1))); panL.setMatrixAt(i, M.compose(v3(p.x - Math.cos(p.h) * .08, 2.3, -(p.y - Math.sin(p.h) * .08)), Q, v3(1, 1, 1))); }
+  const pn = 40, pan = inst(new THREE.BoxGeometry(1.1, .8, .12), darkSteel, pn), panL = inst(new THREE.PlaneGeometry(.96, .66), ledPanel(dayMat(new THREE.MeshBasicMaterial({ color: new THREE.Color(.04, .85, .22), side: THREE.DoubleSide }), new THREE.Color(.05, 1.1, .3))), pn); for (let i = 0; i < pn; i++) { const p = T.at(T.startS + 60 + i * T.length / pn, (i % 2 ? 1 : -1) * (T.edge(T.startS + 60 + i * T.length / pn, i % 2 ? 1 : -1) + .1)); Q.setFromEuler(E.set(0, p.h - Math.PI / 2, 0)); pan.setMatrixAt(i, M.compose(v3(p.x, 2.3, -p.y), Q, v3(1, 1, 1))); panL.setMatrixAt(i, M.compose(v3(p.x - Math.cos(p.h) * .08, 2.3, -(p.y - Math.sin(p.h) * .08)), Q, v3(1, 1, 1))); panL.setColorAt(i, new THREE.Color(1, 1, 1)); }
+  // yellow before an accident, green everywhere else
+  let shown = ''; const flags = (at, t, all) => { const blink = at.length || all ? Math.floor(t * 3) % 2 : 0, key = at.map(s => Math.round(s / 20)).join() + blink + !!all; if (key === shown) return; shown = key; for (let i = 0; i < pn; i++) { const s = T.startS + 60 + i * T.length / pn, y = all || at.some(a => { const d = mod(a - s, T.length); return d < 420; }); panL.setColorAt(i, y ? new THREE.Color(28, 1.1, .02).multiplyScalar(blink ? 1 : .12) : new THREE.Color(1, 1, 1)); } panL.instanceColor.needsUpdate = true; };
 
   // --- braking boards before the slow corners
   const prof = T.speedProfile(.9); let lastS = -999;
@@ -167,15 +169,15 @@ export function makeWorld(T, renderer) {
   const hemi = new THREE.HemisphereLight(0xa9b9cc, 0x101215, .2); scene.add(hemi); const key = new THREE.DirectionalLight(0xeaf2ff, 2.7); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 60 }); key.shadow.bias = -.0004; key.shadow.normalBias = .012; key.shadow.radius = 3; const rim = new THREE.DirectionalLight(0xffe2c0, .55); rim.position.set(.6, .5, -.8); scene.add(key, key.target, rim);
   const es = new THREE.Scene(); es.background = new THREE.Color(.018, .021, .026); const bar = (a, z, w, l, k) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, l), new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k * 1.05, k * 1.13), side: THREE.DoubleSide })); o.position.set(Math.cos(a) * 11, Math.sin(a) * 11, z); o.lookAt(0, 0, 0); es.add(o); };
   for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; bar(a, i % 2 ? 7 : -7, 2.6, 1.1, 15); bar(a + .3, 0, 1, 20, .12); } for (const z of [15, -15]) { const o = new THREE.Mesh(new THREE.CircleGeometry(9, 32), new THREE.MeshBasicMaterial({ color: 0x24282e, side: THREE.DoubleSide })); o.position.z = z; es.add(o); }
-  const pm = new THREE.PMREMGenerator(renderer), envTex = pm.fromScene(es, .012).texture; scene.environment = envTex; scene.environmentIntensity = .35;
+  const pm = new THREE.PMREMGenerator(renderer), envA = pm.fromScene(es, .012), envTex = envA.texture; scene.environment = envTex; scene.environmentIntensity = .35;
   // the open sky that the cars mirror by day
   const ds = new THREE.Scene(); ds.add(new THREE.Mesh(new THREE.SphereGeometry(20, 32, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec3 p;${NOISE}void main(){vec3 d=normalize(p);float y=d.y;vec3 s=mix(vec3(.74,.82,.92),vec3(.16,.30,.60),smoothstep(0.,.7,y));vec2 q=d.xz/(max(y,0.)+.2);s=mix(s,vec3(1.05),smoothstep(.48,.7,fbm(q*1.2+3.))*smoothstep(.02,.2,y)*.8);s=mix(s,vec3(.115,.12,.115),smoothstep(.03,-.03,y-.05*n2(vec2(atan(d.x,d.z)*6.,1.))));gl_FragColor=vec4(s,1.);}` })));
-  const envDay = pm.fromScene(ds, .01).texture, SUNC = new THREE.Color(0xfff0da), LAMPC = key.color.clone(), HS = new THREE.Color(0xa9b9cc), HD = new THREE.Color(0xb4cdf0), GN = new THREE.Color(0x101215), GD = new THREE.Color(0x5b5d52);
+  const envB = pm.fromScene(ds, .01), envDay = envB.texture; pm.dispose(); for (const q of [es, ds]) q.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); const SUNC = new THREE.Color(0xfff0da), LAMPC = key.color.clone(), HS = new THREE.Color(0xa9b9cc), HD = new THREE.Color(0xb4cdf0), GN = new THREE.Color(0x101215), GD = new THREE.Color(0x5b5d52);
   rest(refl); scene.add(HN.shade);
   const out = { env: envTex, day: false,
     setDay(on) { swapDay(on); out.day = on; out.env = scene.environment = on ? envDay : envTex; key.color.copy(on ? SUNC : LAMPC); hemi.color.copy(on ? HD : HS); hemi.groundColor.copy(on ? GD : GN); rim.intensity = on ? 0 : .55; glow.visible = beam.visible = !on; HN.shade.visible = on; out.sky3(0); },
     // the lights follow the clouds
     sky3(k) { overcast(k); const on = out.day; key.intensity = on ? 3.4 * (1 - k) + .25 : 2.7; hemi.intensity = on ? 1.15 + .35 * k : .2; scene.environmentIntensity = on ? .6 : .35; scene.fog.color.copy(FOG); },
     sun(x, z) { key.target.position.set(x, 0, z); if (out.day) key.position.set(x + SDIR.x * 30, SDIR.y * 30, z + SDIR.z * 30); else key.position.set(x - 9, 26, z + 11); } };
-  return Object.assign(out, { maps: [envTex, envDay], scene, refl, road, ground, U, lights, lampOf: s => out.day ? 1 : lampOf(s), glow, sky, key, beamU, HN, pit, crowd: GS.crowd, noRefl: [...GS.hide, shell, pan, fp, HN.poles] });
+  return Object.assign(out, { maps: [envA, envB, key.shadow], flags, scene, refl, road, ground, U, lights, lampOf: s => out.day ? 1 : lampOf(s), glow, sky, key, beamU, HN, pit, crowd: GS.crowd, noRefl: [...GS.hide, shell, pan, fp, HN.poles] });
 }

@@ -1,0 +1,25 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { makeTrack } from '../src/track.js'; import * as P from '../src/physics.js'; import { collide, hurt, newDamage, needsWork } from '../src/contact.js'; import { makeRace } from '../src/race.js';
+const T = makeTrack(), S = P.SPEC, DT = P.DT; T.setWet(0);
+const car = (x, y, h, v, frail = 1) => Object.assign(P.makeCar(), { x, y, h, vx: v * Math.cos(h), vy: v * Math.sin(h), speed: v, frail, dmg: newDamage() });
+const mom = cs => cs.reduce((a, c) => [a[0] + c.vx, a[1] + c.vy, a[2] + c.x * c.vy - c.y * c.vx + c.r * S.Iz / S.m], [0, 0, 0]), en = cs => cs.reduce((a, c) => a + .5 * S.m * (c.vx ** 2 + c.vy ** 2) + .5 * S.Iz * c.r ** 2, 0);
+test('contact keeps momentum and never adds energy, from any angle', () => {
+  for (let i = 0; i < 400; i++) { const q = i * .7, a = car(0, 0, 0, 30 + i % 40), b = car(Math.cos(q) * 4.2, Math.sin(q) * 1.7, (i % 13 - 6) * .12, 25); const m0 = mom([a, b]), e0 = en([a, b]), x0 = a.x + b.x; collide(a, b); const m1 = mom([a, b]); assert(Math.abs(m0[0] - m1[0]) < 1e-9 && Math.abs(m0[1] - m1[1]) < 1e-9); assert(Math.abs(a.x + b.x - x0) < 1e-9); assert(en([a, b]) <= e0 + 1, `case ${i}`); }
+});
+test('wheels hook between wheels: side by side the cars can overlap where nothing is solid', () => {
+  assert.equal(collide(car(0, 0, 0, 40), car(1.1, 1.75, 0, 40)), 0); // his front wheel sits in the gap behind mine
+  const a = car(0, 0, 0, 40), b = car(0, 1.85, 0, 40); b.vy = -3; assert(collide(a, b) > 1); });
+test('a nose into a gearbox costs the wing, a tyre into a tyre throws the car behind up', () => {
+  const a = car(0, .5, 0, 60), b = car(5.2, 0, 0, 48); collide(a, b); assert(a.dmg.wing[0] + a.dmg.wing[1] > .5); assert(b.dmg.rear > .3); assert(needsWork(a)); assert(a.bang.length);
+  const c = car(0, 1.6, 0, 60), d = car(4.2, 0, 0, 52); d.dmg.wing.fill(1); c.dmg.wing.fill(1); collide(c, d); assert(c.vz > 1, `up ${c.vz}`); assert.equal(d.vz, 0);
+});
+test('damage off leaves the car whole; reduced never ends a race', () => { const a = car(0, 0, 0, 0, 0), b = car(0, 0, 0, 0, .5); for (const p of ['wing', 'wheel', 'rear', 'body']) for (const c of [a, b]) for (let i = 0; i < 9; i++) hurt(c, p, 0, 40, 0, 0); assert.deepEqual(a.dmg, newDamage()); assert(b.dmg.sus[0] < 1 && !b.dmg.flat[0] && b.dmg.wing[0] === 1); });
+test('a lost wing pushes wide, and a flat tyre is slow', () => {
+  const run = f => { const c = P.makeCar(); P.placeCar(c, T, T.startS + 500, 0, 55); c.dmg = newDamage(); c.frail = 1; f(c); c.assist = { tc: 2, abs: 2, steer: 0, auto: true }; const h0 = c.h; for (let i = 0; i < 90; i++) { Object.assign(c.ctl, { steer: .7, throttle: .4 }); P.stepCar(c, T); } return { turn: c.h - h0, v: c.speed }; };
+  const ok = run(() => {}), wing = run(c => c.dmg.wing.fill(1)), flat = run(c => { c.dmg.flat[2] = 1; }); assert(wing.turn < ok.turn * .9, `${wing.turn} ${ok.turn}`); assert(flat.v < ok.v);
+});
+test('a wrecked car parks at the side, is cleared away, and the race goes on; a broken nose is changed in the pits', () => {
+  const R = makeRace(T, { laps: 3, weather: 'dry', damage: 2, cars: [0, 1, 2, 3].map(i => ({ team: i, skill: .85, box: i })) }), ev = []; let slow = 0; const [a, b] = R.cars; let done = 0;
+  for (let i = 0; i < 500 / DT && !R.cars.every(c => c.done || c.out && c.gone); i++) { R.step(DT); if (!done && R.t > 30) { done = 1; a.dmg.sus[1] = 1; a.bang.push({ part: 'wheel', i: 1, d: 1, x: a.x, y: a.y }); b.dmg.wing[0] = 1; } if (R.cars.some(c => c.caution)) slow++; ev.push(...R.events.splice(0)); }
+  assert(a.out && a.gone && !a.done); assert.equal(R.order().at(-1), a); assert(ev.some(e => e.k === 'out') && ev.some(e => e.k === 'clear')); assert(slow > 0); assert(b.done && b.stops >= 1 && b.dmg.wing[0] < 1); assert(ev.find(e => e.k === 'go4' && e.c === b).t > 7); assert(R.cars.slice(1).every(c => c.done));
+});

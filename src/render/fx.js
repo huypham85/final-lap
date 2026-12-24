@@ -12,6 +12,22 @@ function puffNoise() { // soft cloud detail, painted once and shared by every pu
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const n = at(g[0], x / S, y / S) * .55 + at(g[1], x / S, y / S) * .3 + at(g[2], x / S, y / S) * .22; d.fill(Math.min(255, n * 238), (y * S + x) * 4, (y * S + x) * 4 + 4); }
   const t = new THREE.DataTexture(d, S, S); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
 }
+// Debris and sparks: carbon shards that bounce and lie on the road for a while, and glowing streaks from the floor
+export function makeDebris(N = 220, M = 260) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-.5, 0, -.4, .5, .06, -.3, -.1, 0, .5, .5, .06, -.3, .35, -.05, .45, -.1, 0, .5], 3)); g.computeVertexNormals();
+  const o = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), N), sp = new THREE.InstancedMesh(new THREE.BoxGeometry(1, .012, .012), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 4, 1.1) }), M), group = new THREE.Group(); group.add(o, sp); o.frustumCulled = sp.frustumCulled = false; o.setColorAt(0, new THREE.Color());
+  const S = [], K = [], X = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), Z = new THREE.Vector3(), C = new THREE.Color(), U = new THREE.Vector3(1, 0, 0), D = new THREE.Vector3(), R = k => (Math.random() - .5) * k; let on = true;
+  return { mesh: group, clear() { S.length = K.length = 0; on = true; },
+    burst(x, y, vx, vy, p, col, light) { // map metres, 0..1 strength
+      for (let i = 0, n = Math.round(5 + p * 30); i < n; i++) { const f = .35 + Math.random() * .5, k = Math.random() < .5, c = k ? [.012, .013, .015] : C.set(col).toArray(), b = .25 + .75 * light; S.push({ x: x + R(.7), y: .15 + Math.random() * .5, z: -y + R(.7), vx: vx * f + R(9), vy: 1.5 + Math.random() * (3 + p * 5), vz: -vy * f + R(9), a: R(6), b: R(6), wa: R(30), wb: R(30), s: .03 + Math.random() ** 3 * (.12 + .26 * p), c: c.map(v => v * b), t: 0 }); if (S.length > N) S.shift(); } this.sparks(x, y, vx, vy, Math.round(6 + p * 26)); },
+    sparks(x, y, vx, vy, n) { for (let i = 0; i < n; i++) { const f = .55 + Math.random() * .4; K.push({ x: x + R(.5), y: .06, z: -y + R(.5), vx: vx * f + R(7), vy: .6 + Math.random() * 3.6, vz: -vy * f + R(7), t: 0, l: .25 + Math.random() * .55 }); if (K.length > M) K.shift(); } },
+    update(dt) { if (!on && !S.length && !K.length) return; on = !!(S.length || K.length);
+      for (const s of S) { s.t += dt; if (s.rest) continue; s.vy -= 9.81 * dt; const k = Math.exp(-dt * 1.3); s.vx *= k; s.vz *= k; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.a += s.wa * dt; s.b += s.wb * dt; if (s.y < .02) { s.y = .02; s.vy *= -.3; s.vx *= .6; s.vz *= .6; s.wa *= .5; s.wb *= .5; if (Math.hypot(s.vx, s.vz) < .7) { s.rest = 1; s.a = s.b = 0; } } }
+      while (S.length && S[0].t > 40) S.shift(); for (const s of K) { s.t += dt; s.vy -= 9.81 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; if (s.y < .02) { s.y = .02; s.vy *= -.45; } } for (let i = K.length; i--;) if (K[i].t > K[i].l) K.splice(i, 1);
+      S.forEach((s, i) => { o.setMatrixAt(i, X.compose(P.set(s.x, s.y, s.z), Q.setFromEuler(E.set(s.a, s.wa, s.b)), Z.setScalar(s.s))); o.setColorAt(i, C.setRGB(...s.c)); }); K.forEach((s, i) => { D.set(s.vx, s.vy, s.vz); const v = D.length(); sp.setMatrixAt(i, X.compose(P.set(s.x, s.y, s.z), Q.setFromUnitVectors(U, D.divideScalar(v || 1)), Z.set(Math.min(1.1, .03 + v * .014), 1 - s.t / s.l * .7, 1 - s.t / s.l * .7))); });
+      o.count = S.length; sp.count = K.length; o.instanceMatrix.needsUpdate = o.instanceColor.needsUpdate = sp.instanceMatrix.needsUpdate = true; } };
+}
+
 export function makeSpray(max = 7000) {
   const base = new THREE.InstancedBufferGeometry(); base.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); base.setIndex([0, 1, 2, 0, 2, 3]);
   const A = new THREE.InstancedBufferAttribute(new Float32Array(max * 4).fill(-99), 4), B = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4), C = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4);

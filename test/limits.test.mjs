@@ -19,7 +19,7 @@ test('two wheels on the kerb, crawling back, the pit entry and practice are all 
 });
 test('a car knocked off by a rival is not to blame', () => {
   const R = start({ cars: [{ team: 0, skill: null, box: 0 }, { team: 1, skill: null, box: 1 }] }), [a, b] = R.cars;
-  P.placeCar(a, T, FAR, 0, 40); P.placeCar(b, T, FAR + 1, 1.8, 40); b.vx += T.TY[b.i] * 4; b.vy -= T.TX[b.i] * 4; a.ps = a.s; b.ps = b.s; R.step(DT); assert(R.events.some(e => e.k === 'hit' && e.o)); R.events.length = 0;
+  P.placeCar(a, T, FAR, 0, 40); P.placeCar(b, T, FAR + .2, 1.8, 40); b.vx += T.TY[b.i] * 4; b.vy -= T.TX[b.i] * 4; a.ps = a.s; b.ps = b.s; R.step(DT); assert(R.events.some(e => e.k === 'hit' && e.o)); R.events.length = 0;
   P.placeCar(b, T, FAR + 200, 0, 40); b.ps = b.s; assert.equal(hold(R, 8.2, 1).length, 0); hold(R, 0, 3); assert.equal(hold(R, 8.2, 1).length, 1);
 });
 test('the rule can be switched off', () => { const R = start({ limits: 0 }); for (let i = 0; i < 5; i++) assert.equal(wide(R).length, 0); assert.equal(R.cars[0].pen, 0); });
