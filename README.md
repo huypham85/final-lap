@@ -57,6 +57,7 @@ Then open `dist/index.html`. The whole game is that one file, about 6 MB, and it
 | Choose the next tyres | D-pad left, right | T |
 | Return to track | X | R |
 | Pause | Menu | Esc |
+| Full screen | | G |
 
 Connect the controller by Bluetooth or cable, then press any button on it so the browser can see it.
 

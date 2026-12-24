@@ -7,7 +7,7 @@ export const curve = (v, sens) => Math.sign(v) * Math.abs(v) ** (2.1 - sens * .2
 export const pedal = (v, bite) => v ** [1.25, .85, .55][bite - 1];
 const KEY = [5, 10, 20];
 // the player's own brake key: anything that is free. Space and Shift may move over from boost, which keeps the other one.
-const TAKEN = /^(Arrow.*|Key[WADCREQBPFT]|Escape|Tab|CapsLock|(Meta|Control|Alt|OS).*|F\d+|ContextMenu|)$/;
+const TAKEN = /^(Arrow.*|Key[WADCREQBPFTG]|Escape|Tab|CapsLock|(Meta|Control|Alt|OS).*|F\d+|ContextMenu|)$/;
 export const canBrake = code => !TAKEN.test(code);
 export const keyName = code => { const m = code.match(/^(?:Key|Digit)(.)$/); if (m) return m[1]; const side = code.match(/^(.+)(Left|Right)$/); if (side && !code.startsWith('Bracket')) return side[2] + ' ' + side[1]; return { Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=', Backquote: '`' }[code] || code.replace(/([a-z])([A-Z0-9])/g, '$1 $2'); };
 export function makeInput(cfg) {
