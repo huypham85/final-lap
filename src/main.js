@@ -83,10 +83,12 @@ async function boot() {
     players = race.cars.filter(c => c.human).sort((a, b) => a.who - b.who).map((car, k) => { const i = car.who - 1; car.who = two() ? i + 1 : 0; return { car, no: i + 1, dev: two() ? (i ? (cfg.dev1 === 'kb' ? 'pad' : 'kb') : cfg.dev1) : '', cam: i ? 'cam2' : 'cam', eye: newEye(), hud: ui.huds[k], told: -9, wrongMsg: 0 }; }); reel = free ? null : makeReel(race, two()); input.two = two(); camS = players[0]?.eye || still; setCars(); applyCfg(); acc = 0; fade = 1; ui.initRace(race, players); ui.pauseNote(''); ui.show('race'); input.poll(.016, 0);
     if (quali) tell(quali.cut ? `${quali.name}: the last ${quali.cut} go out` : quali.name === 'Q3' ? 'Q3: fight for pole' : 'Qualifying: set your fastest lap', '', 4200); else if (race.rule) tell('Dry race: fit two different tyre compounds', '', 5000); }
   // pit wall radio: one call a lap, when a stop now is the quickest way home
-  const padD = p => (p.dev || input.device) === 'pad' ? 'D-pad ↑' : 'F'; function radio(pl) { const c = pl.car, p = c.pit; if (free || c.done || c.out || p.on || p.want || c.lapT.length === pl.told || c.dist < 0) return; const r = T.rel(c.s); if (r > -2600 && r < -500 && Math.floor(clock * 2) !== pl.n) { pl.n = Math.floor(clock * 2); const a = race.advise(c); if (a.stop === 0) { pl.told = c.lapT.length; pl.hud.msg(`Pit this lap for ${COMP[a.to].name}s? Press ${padD(pl)}`, 'call', 5200); audio.blip(620, .12, .07); } } }
+  // on the last lap the flag comes before the pits, so nobody is told to stop any more
+  const lastLap = c => !free && c.lapT.length >= race.laps - 1, lastStop = c => lastLap(c) || !free && c.lapT.length === race.laps - 2 && race.pitLate(c);
+  const padD = p => (p.dev || input.device) === 'pad' ? 'D-pad ↑' : 'F'; function radio(pl) { const c = pl.car, p = c.pit; if (free || lastLap(c) || c.done || c.out || p.on || p.want || c.lapT.length === pl.told || c.dist < 0) return; const r = T.rel(c.s); if (r > -2600 && r < -500 && Math.floor(clock * 2) !== pl.n) { pl.n = Math.floor(clock * 2); const a = race.advise(c); if (a.stop === 0) { pl.told = c.lapT.length; pl.hud.msg(`Pit this lap for ${COMP[a.to].name}s? Press ${padD(pl)}`, 'call', 5200); audio.blip(620, .12, .07); } } }
 
   // the engineer calls out worn tyres twice a set, with what they cost
-  function tyreCall(pl) { const c = pl.car, y = c.tyre, left = treadOf(y); if (!cfg.wear || c.done || c.pit.on) return; const n = left <= 0 ? 2 : left < .3 ? 1 : 0; if (n <= (y.told || 0)) return; y.told = n; const loss = Math.round((1 - wearGrip(worn(y))) * 100); pl.hud.msg(n > 1 ? `Tyres are gone: ${loss}% less grip${c.pit.want ? '' : `. Pit: ${padD(pl)}`}` : `Tyres are worn: ${loss}% less grip`, 'warn', 4500); audio.blip(n > 1 ? 260 : 330, .16, .08, 'square'); }
+  function tyreCall(pl) { const c = pl.car, y = c.tyre, left = treadOf(y); if (!cfg.wear || c.done || c.pit.on) return; const n = left <= 0 ? 2 : left < .3 ? 1 : 0; if (n <= (y.told || 0)) return; y.told = n; const loss = Math.round((1 - wearGrip(worn(y))) * 100); pl.hud.msg(n > 1 ? `Tyres are gone: ${loss}% less grip${c.pit.want || lastLap(c) ? '' : `. Pit: ${padD(pl)}`}` : `Tyres are worn: ${loss}% less grip`, 'warn', 4500); audio.blip(n > 1 ? 260 : 330, .16, .08, 'square'); }
 
   // --- pose: what the renderer needs, same shape live and in replay
   const rise = s => T.over ? { el: T.hAt(s), sl: (T.hAt(s + 1.6) - T.hAt(s - 1.6)) / 3.2 } : { el: 0, sl: 0 }, snap = c => ({ ...rise(c.s), x: c.x, y: c.y, h: c.h, vx: c.vx, vy: c.vy, st: c.steer, sp: [...c.spinA], p: c.body.p, r: c.body.r, hv: c.body.h, v: c.speed, rpm: c.rpm, thr: c.throttle, brk: c.brake, s: c.s, d: c.d, wat: Math.max(c.waterAt[2], c.waterAt[3]), slip: Math.max(...c.slip), rough: c.surf.filter(k => k === 1).length * .25 + c.surf.filter(k => k === 2).length * .16, ax: c.ax, ay: c.ay, id: c.id, model: c.model, z: c.z, tr: c.tr, tp: c.tp, gone: c.gone, dm: c.dmg && { wing: [...c.dmg.wing], rear: c.dmg.rear, sus: [...c.dmg.sus], flat: [...c.dmg.flat] }, ty: c.tyre.k, sv: c.svc ? clamp(c.svc.a / c.svc.dur, .001, .999) : 0, tf: c.svc ? c.svc.from : c.tyre.k, tt: c.svc && c.svc.k ? c.tyre.k : c.pit.to || c.tyre.k, bx: c.pit.on && !c.pit.served && c.pit.to && T.pit.boxAt(c.box) - T.rel(c.s) < 175 && !race.queue(c) || c.svc ? c.box : -1 });
@@ -166,7 +168,7 @@ async function boot() {
       if (state === 'race' && !done()) {
         if (e.k === 'sc') { tell(e.again ? 'Safety car stays out' : 'Safety car. No overtaking', 'call', 4200); audio.blip(700, .14, .09, 'square'); }
         if (e.k === 'vsc') { tell('Virtual safety car. Speed limited, no overtaking', 'call', 4200); audio.blip(700, .14, .09, 'square'); }
-        if (e.k === 'scout') players.forEach(q => { if (!q.car.pit.on && !q.car.pit.want && !q.car.done && !q.car.out && race.advise(q.car).stop != null) q.hud.msg(`A stop costs less now. Pit: ${padD(q)}`, 'call', 5200); });
+        if (e.k === 'scout') players.forEach(q => { if (!q.car.pit.on && !q.car.pit.want && !q.car.done && !q.car.out && !lastLap(q.car) && race.advise(q.car).stop != null) q.hud.msg(`A stop costs less now. Pit: ${padD(q)}`, 'call', 5200); });
         if (e.k === 'sclast') tell('Safety car in at the end of this lap', 'call', 4200); if (e.k === 'vscend') tell('Virtual safety car ending', 'call', 3600);
         if (e.k === 'scin') players.forEach(q => q.hud.msg(race.order().find(o => !o.out) === q.car ? 'You set the pace. Green at the line' : 'Restart. No overtaking before the line', 'call', 4600));
         if (e.k === 'green' && !e.end) { tell('Green flag', 'good', 2600); audio.blip(940, .35, .1, 'square'); }
@@ -182,7 +184,7 @@ async function boot() {
       if (e.k === 'pitin') msg(c.pit.auto ? 'Pit entry, driving is automatic' : 'Pit entry, limiter at 80', '', 2600);
       if (e.k === 'box' && c.svc) { audio.gun(.18); audio.gun(.3); audio.gun(c.svc.dur + c.svc.work - .55); audio.gun(c.svc.dur + c.svc.work - .42); buzz(p, .4, .8); }
       if (e.k === 'go4') { msg(`${e.t.toFixed(1)} s, ${COMP[c.tyre.k].name} tyres on`, 'good', 3000); audio.blip(940, .25, .1, 'square'); }
-      if (e.k === 'pitmiss' && !c.done) msg('Missed the pit entry. Pit next lap', 'warn', 3200);
+      if (e.k === 'pitmiss' && !c.done) msg(free || race.laps - c.lapT.length - (T.rel(c.s) < 0 ? 1 : 0) > 1 ? 'Missed the pit entry. Pit next lap' : 'Missed the pit entry', 'warn', 3200);
       if (e.k === 'pitout' && !e.stop && !c.done) msg('No stop made', 'warn', 2200);
       if (e.k === 'limit') { msg(e.n < 3 ? `Track limits: warning ${e.n} of 3` : 'Track limits: last warning, next is +5 s', 'warn', 3200); audio.blip(330, .12, .08, 'square'); }
       if (e.k === 'giveback') { msg('No overtaking. Give the place back', 'warn', 6000); audio.blip(330, .2, .09, 'square'); }
@@ -191,7 +193,7 @@ async function boot() {
     }
   }
   // what broke, said once for each part
-  function damageCall(p, e) { const d = p.car.dmg, w = Math.max(...d.wing), pit = p.car.pit.want || free ? '' : `. Pit: ${padD(p)}`, n = p.car.out ? '' : d.flat.some(f => f) ? 'Puncture' + pit : w > .85 ? 'Front wing gone' + pit : w > .3 ? 'Front wing damaged' + (needsWork(p.car) ? pit : '') : d.rear > .4 ? 'Rear wing damaged' + pit : Math.max(...d.sus) > .3 ? 'Suspension bent' : d.floor > .3 ? 'Floor damaged' : ''; if (n && n !== p.car.said) { p.car.said = n; p.hud.msg(n, 'warn', 4200); } }
+  function damageCall(p, e) { const d = p.car.dmg, w = Math.max(...d.wing), pit = p.car.pit.want || free || lastLap(p.car) ? '' : `. Pit: ${padD(p)}`, n = p.car.out ? '' : d.flat.some(f => f) ? 'Puncture' + pit : w > .85 ? 'Front wing gone' + pit : w > .3 ? 'Front wing damaged' + (needsWork(p.car) ? pit : '') : d.rear > .4 ? 'Rear wing damaged' + pit : Math.max(...d.sus) > .3 ? 'Suspension bent' : d.floor > .3 ? 'Floor damaged' : ''; if (n && n !== p.car.said) { p.car.said = n; p.hud.msg(n, 'warn', 4200); } }
   function showResult() { ui.result(race); ui.show('result'); rep = cut(reel.finish().clips, best().id); document.body.dataset.rep = 1; camS = players[0].eye; cue(0); resize(); }
 
   // --- the highlights: the film plays behind the result, on its own with captions, and into a file
@@ -232,7 +234,8 @@ async function boot() {
         if (ev.has('camera')) { cfg[p.cam] = (cfg[p.cam] + 1) % 3; save(); p.hud.msg(['Chase', 'Onboard', 'Trackside'][cfg[p.cam]], '', 1100); }
         if (ev.has('reset') && live && race.phase === 'race') { if (free && !race.q) { race.reset(c); c.prev = null; p.eye.init = false; } else p.hud.msg('Only in free practice. Reverse out and drive on', '', 2200); } // in a session that counts nobody gets lifted back
         if (ev.has('gup')) c.ctl.up = true; if (ev.has('gdown')) c.ctl.down = true;
-        if (ev.has('pit') && live && !c.pit.on) { c.pit.want = !c.pit.want; p.hud.msg(!c.pit.want ? 'Staying out' : race.pitLate(c) ? 'Too late to pit now. Pit next lap' : 'Pit at the end of this lap', '', 1800); audio.blip(c.pit.want ? 780 : 440, .08); }
+        if (ev.has('pit') && live && !c.pit.on && !c.pit.want && lastStop(c)) { p.hud.msg(lastLap(c) ? 'Last lap. The flag comes before the pits' : 'Too late to pit. The next lap is the last', '', 2600); audio.blip(330, .1); }
+        else if (ev.has('pit') && live && !c.pit.on) { c.pit.want = !c.pit.want; p.hud.msg(!c.pit.want ? 'Staying out' : race.pitLate(c) ? 'Too late to pit now. Pit next lap' : 'Pit at the end of this lap', '', 1800); audio.blip(c.pit.want ? 780 : 440, .08); }
         if ((ev.has('tyre') || ev.has('tyreB')) && live && !(c.pit.on && c.pit.served)) { const o = ['auto', ...Object.keys(COMP)], n = o[(o.indexOf(c.pit.next) + (ev.has('tyre') ? 1 : o.length - 1)) % o.length]; c.pit.next = n; if (c.pit.on) c.pit.to = race.nextFor(c); audio.blip(560, .04, .04); }
       }
     } else { const s = ui.screen; ui.nav(I.ev); if (s !== ui.screen) { I.ev.clear(); I.kb.ev.clear(); I.gp.ev.clear(); } }

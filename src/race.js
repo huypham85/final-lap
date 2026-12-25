@@ -40,7 +40,7 @@ export function makeRace(T, { cars, laps, free, quali = null, damage = 0, safety
   function pitStep(c, dt) {
     const p = c.pit, r = T.rel(c.s), z = T.zone[c.i], b = T.pit.boxAt(c.box), auto = !c.human || p.auto || c.done;
     // the crew chief decides once a lap, well before the way in
-    if (!c.human && !c.done && !free && !p.on) { if (r > -900 && r < -700 && c.dist > 0 && !p.seen) { p.seen = true; const a = R.advise(c); p.want = a.stop === 0 || needsWork(c) || (R.neutral?.kind === 'sc' && a.stop != null && Math.random() < .75); if (p.want) p.to = a.to; } else if (needsWork(c) && !p.want && c.dist > 0 && c.dist < (laps - .3) * T.length) { p.want = true; p.to = null; } if (r > 0) p.seen = false; }
+    if (!c.human && !c.done && !free && !p.on) { if (r > -900 && r < -700 && c.dist > 0 && !p.seen) { p.seen = true; const a = R.advise(c); p.want = a.stop === 0 || needsWork(c) && c.lapT.length < laps - 1 || (R.neutral?.kind === 'sc' && a.stop != null && Math.random() < .75); if (p.want) p.to = a.to; } else if (needsWork(c) && !p.want && c.dist > 0 && c.lapT.length < laps - 1) { p.want = true; p.to = null; } if (r > 0) p.seen = false; }
     if (!p.on && !c.done) {
       // a fast approach has to brake for the lane before the way in even begins
       const v0 = 21.7 ** 2 + 16 * T.grip * c.tg * (T.pit.lim0 - 4 - T.pit.r0), into = p.want && r > T.pit.r0 - Math.max(0, c.speed ** 2 - v0) / (16 * T.grip * c.tg) - 10 && !tooLate(c, r) && c.u > 3, there = z === 2 && T.pd(c.d) > 10.1;
@@ -56,7 +56,7 @@ export function makeRace(T, { cars, laps, free, quali = null, damage = 0, safety
     if (auto && !c.svc && !queue) { p.jam = c.speed < 1 && Math.abs(r - b) > 7 ? (p.jam || 0) + dt : 0; if (p.jam > 2.5 && c.rivals.every(o => o.gone || Math.abs(T.rel(o.s) - r) > 9)) { P.placeCar(c, T, c.s, T.pd(T.pit.path(r)), 0); c.ps = c.s; c.wrong = 0; p.jam = 0; } }
     // knocked past the box: drive on and try again next lap
     if (auto && !p.served && z === 2) { p.slow = c.speed < 1 && !queue ? (p.slow || 0) + dt : 0; if (p.slow > 3) p.served = p.missed = true; }
-    if (r > T.pit.r1 - 4 || (r > T.pit.b && T.pd(c.d) < 7) || (!z && (r > 0 || r < T.pit.r0 - 450))) { R.events.push({ k: 'pitout', c, stop: p.served && !p.missed }); Object.assign(p, { on: false, want: !!p.missed, to: p.missed ? p.to : null, missed: false, slow: 0, jam: 0 }); }
+    if (r > T.pit.r1 - 4 || (r > T.pit.b && T.pd(c.d) < 7) || (!z && (r > 0 || r < T.pit.r0 - 450))) { R.events.push({ k: 'pitout', c, stop: p.served && !p.missed }); Object.assign(p, { on: false, want: !!p.missed && (free || c.lapT.length < laps - 1), to: p.missed ? p.to : null, missed: false, slow: 0, jam: 0 }); }
   }
   // a new nose takes about eight seconds, a rear wing longer; the wheels wait for them
   const repair = c => !c.dmg ? 0 : (c.dmg.wing[0] + c.dmg.wing[1] > .12 ? 6.5 + Math.random() * 2 : 0) + (c.dmg.rear > .3 ? 9 + Math.random() * 3 : 0);
@@ -115,7 +115,8 @@ export function makeRace(T, { cars, laps, free, quali = null, damage = 0, safety
         const k = c.secN % 3, t = R.t - (c.secN ? c.secStart : c.lapStart), rank = !R.secBest[k] || t <= R.secBest[k] ? 'best' : !c.secBest[k] || t <= c.secBest[k] ? 'own' : 'slow';
         if (k === 0) c.sec = []; c.sec[k] = { t, rank }; R.secBest[k] = Math.min(t, R.secBest[k] ?? 1e9); c.secBest[k] = Math.min(t, c.secBest[k] ?? 1e9); c.secN++; c.secStart = R.t;
       }
-      if (quali) timed(c, dt, L); else if (!c.done && !c.out && c.dist >= (L + 1) * T.length) { const lt = R.t - c.lapStart; c.lapT.push(lt); c.tyre.age++; c.lapStart = R.t; const f = !R.best || lt < R.best.t; if (f) R.best = { t: lt, c }; R.events.push({ k: 'lap', c, t: lt, fastest: f }); if (!free && c.lapT.length >= laps) { c.done = true; if (needStop(c)) { c.pen += 30; R.events.push({ k: 'pen', c, t: 30, why: 'No tyre change' }); } J?.settle(c); c.total = R.t + c.pen; R.events.push({ k: 'finish', c }); } }
+      if (quali) timed(c, dt, L); else if (!c.done && !c.out && c.dist >= (L + 1) * T.length) { const lt = R.t - c.lapStart; c.lapT.push(lt); c.tyre.age++; c.lapStart = R.t; const f = !R.best || lt < R.best.t; if (f) R.best = { t: lt, c }; R.events.push({ k: 'lap', c, t: lt, fastest: f }); if (!free && c.lapT.length >= laps) { c.done = true; if (needStop(c)) { c.pen += 30; R.events.push({ k: 'pen', c, t: 30, why: 'No tyre change' }); } J?.settle(c); c.total = R.t + c.pen; R.events.push({ k: 'finish', c }); }
+        else if (!free && c.lapT.length === laps - 1 && !c.pit.on) c.pit.want = false; /* a stop still waiting has no lap left to happen on */ }
     }
     if (fail && fail.c.dist > fail.at) { const { c } = fail; if (c.out || c.done) fail = null; else if (!c.pit.on) { fail = null; R.retire(c, 'Engine'); } }
     if (R.neutral) N.step(dt); if (J && go) { J.note(); J.step(); }

@@ -52,3 +52,9 @@ test('a stop that is still owed is for another compound, and never at the end of
   const o = { laps: 5, mode: 1, wetAt: () => 0, mustStop: true, used: ['M'] }; for (const left of [4.16, 3.16, 2.16]) { const p = plan({ ...o, tyre: makeTyre('M', 5, 1), left }); assert.notEqual(p.to, 'M'); assert(p.stop != null && p.stop < Math.floor(left), `${left}: ${p.stop}`); }
   assert.equal(plan({ ...o, tyre: makeTyre('M', 5, 1), left: 1.16 }).stop, 0); assert.equal(plan({ ...o, tyre: makeTyre('M', 5, 1), left: .16 }).stop, null);
 });
+test('nobody is sent to the pits on the last lap, not even with a broken wing or a stop carried over', () => {
+  const R = makeRace(T, { laps: 3, weather: 'dry', wear: 0, safety: 0, luck: 0, damage: 2, stewards: 0, cars: [0, 1, 2].map(i => ({ team: i, skill: .85, box: i })) }); let on = 0, asked = 0, hurt = 0;
+  run(R, 500, ev => { for (const c of R.cars) { if (c.lapT.length === 1 && T.rel(c.s) > -500 && T.rel(c.s) < 0 && c.id === 1) { c.pit.want = false; asked = 1; } if (c.lapT.length === 2 && !c.done) { if (c.id < 2 && c.dmg.wing[0] < .9) { c.dmg.wing[0] = .95; hurt++; } if (c.pit.on || c.pit.want) on++; } } });
+  assert(asked && hurt === 2); assert.equal(on, 0); assert(R.cars.every(c => c.done && c.stops === 0));
+  const Q = makeRace(T, { laps: 2, weather: 'dry', wear: 0, safety: 0, luck: 0, cars: [{ team: 0, skill: .85, box: 0 }] }), c = Q.cars[0]; let was = 0; run(Q, 400, () => { if (c.lapT.length === 0 && T.rel(c.s) > -120 && T.rel(c.s) < 0 && c.dist > 1000) { c.pit.want = true; was = 1; } }); assert(was && c.done && c.stops === 0);
+});
