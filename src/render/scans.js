@@ -1,5 +1,5 @@
 // Scanned surfaces and trees, CC0 from Poly Haven (sources: src/tex/SOURCES.md).
-import * as THREE from 'three'; import { DAY, S, SKY, skyU } from './day.js';
+import * as THREE from 'three'; import { HILLFOG, DAY, S, SKY, skyU } from './day.js';
 import roadUrl from '../tex/road.webp'; import grassUrl from '../tex/grass.webp'; import concUrl from '../tex/concrete.webp'; import treeUrl from '../tex/trees.webp'; import treeNUrl from '../tex/trees-n.webp'; import palmUrl from '../tex/palms.webp'; import palmNUrl from '../tex/palms-n.webp'; import firUrl from '../tex/firs.webp'; import firNUrl from '../tex/firs-n.webp'; import skyUrl from '../tex/sky.webp';
 
 const all = [], load = (url, o = {}) => { if (typeof document === 'undefined') return new THREE.Texture(); let done; all.push(new Promise(f => { done = f; })); const t = new THREE.TextureLoader().load(url, done, undefined, done); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return Object.assign(t, o); };
@@ -17,17 +17,18 @@ export function makeTrees(list, lamps, palms) {
   g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(B, 4)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(C, 4));
   const u = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), map: { value: col }, nm: { value: nor }, t: { value: 0 }, wet: { value: 1 } }; Object.assign(u, skyU);
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, fog: true, side: THREE.DoubleSide, alphaToCoverage: true,
-    vertexShader: `attribute vec4 iA,iB,iC;uniform float t;varying vec2 q;varying vec3 wp,R,D,tint,lp;varying float v0,f,kind;
+    vertexShader: `${SKY}attribute vec4 iA,iB,iC;uniform float t;varying vec2 q;varying vec3 wp,R,D,tint,lp;varying float v0,f,kind;
     #include <fog_pars_vertex>
     void main(){vec3 b=vec3(iA.x,iC.w-.12,iA.y);vec2 d=normalize(cameraPosition.xz-b.xz);R=vec3(d.y,0.,-d.x);D=vec3(d.x,0.,d.y);
       float a=mod(atan(d.x,d.y)-iA.w,6.28318)/6.28318*${VIEWS}.;v0=floor(a);f=a-v0;q=vec2(position.x*.5+.5,position.y);kind=iB.z;tint=iC.rgb;lp=vec3(iB.x,13.,iB.y);
       float sway=(sin(t*.9+iB.w)*.6+sin(t*2.3+iB.w*2.)*.4)*.012*q.y*q.y*iA.z;
       wp=b+R*(position.x*iA.z*.5+sway)+vec3(0.,position.y*iA.z,0.);vec4 mvPosition=viewMatrix*modelMatrix*vec4(wp,1.);gl_Position=projectionMatrix*mvPosition;if(distance(cameraPosition.xz,b.xz)>(modelMatrix[1][1]<0.?140.:iC.w>1.?1500.:620.))gl_Position=vec4(2.,2.,2.,1.);
       #include <fog_vertex>
+      ${HILLFOG('iC.w')}
     }`,
     fragmentShader: `${SKY}uniform sampler2D map,nm;uniform float wet;varying vec2 q;varying vec3 wp,R,D,tint,lp;varying float v0,f,kind;
     #include <fog_pars_fragment>
-    vec2 cell(float v){vec2 p=clamp(q,.004,.996);return vec2((mod(v+.5,${VIEWS}.)-.5+p.x)/${VIEWS}.,(p.y+1.-kind)*.5);}
+    vec2 cell(float v){vec2 p=clamp(q,.004,.996);p.y=min(p.y,1.-min(.03,max(abs(dFdx(q.y)),abs(dFdy(q.y)))));return vec2((mod(v+.5,${VIEWS}.)-.5+p.x)/${VIEWS}.,(p.y+1.-kind)*.5);}
     void main(){vec2 a=cell(v0),b=cell(v0+1.),dx=dFdx(q)*vec2(${1 / VIEWS},.5),dy=dFdy(q)*vec2(${1 / VIEWS},.5);float k=smoothstep(.35,.65,f);
       vec4 c0=textureGrad(map,a,dx,dy),c1=textureGrad(map,b,dx,dy);float al=mix(c0.a,c1.a,k),px=max(length(dFdx(q)),length(dFdy(q)))*512.;al*=1.+.22*max(0.,log2(max(px,1.)));if(al<.3)discard;
       vec3 c=mix(c0.rgb*c0.a,c1.rgb*c1.a,k)/max(mix(c0.a,c1.a,k),.01);c=pow(c,vec3(2.2))*tint;c=mix(vec3(dot(c,vec3(.3,.6,.1))),c,.66)*.82;

@@ -4,7 +4,7 @@ import * as TX from './tex.js'; import { SPEC } from '../physics.js';
 import { makeStands } from './stands.js'; import { makePit } from './pit.js'; import { HALF_WIDTH, KERB, mod } from '../track.js'; import { makePlace } from './place.js'; import { makeBridge } from './bridge.js'; import { SCAN, weatherBoard, weatherWall } from './scans.js';
 export { FOG };
 export const LAMP_GAP = 46; const SANDS = V => V.land === 'sand' || V.land === 'dune';
-import { FOG, S as SDIR, SKY, dayColors, dayMat, overcast, rest, clearDay, setDay as swapDay, shade, skyU } from './day.js';
+import { FOG, HILLFOG, S as SDIR, SKY, dayColors, dayMat, overcast, rest, clearDay, setDay as swapDay, shade, skyU } from './day.js';
 const rnd = TX.rnd;
 
 const NOISE = `
@@ -142,7 +142,7 @@ export function makeWorld(T, renderer) {
   const BR = makeBridge(T, refl, scene, lampOf);
   const HN = makePlace(T, refl, lampOf), inPit = s => mod(s - HN.pit[0], T.length) < HN.pit[1] - HN.pit[0];
   // the hills are the same ground, darker under woods and bare at the top
-  if (HN.hills) { const m = groundM.clone(); m.polygonOffset = false; dayMat(m, groundM.userData.dayC); m.customProgramCacheKey = () => 'hill-' + V.id; m.onBeforeCompile = sh => { groundM.onBeforeCompile(sh); sh.vertexShader = sh.vertexShader.replace('varying vec2 gw;', 'varying vec2 gw;attribute vec4 hc;varying vec4 hv;').replace('gw=position.xz;', 'gw=position.xz;hv=hc;'); sh.fragmentShader = sh.fragmentShader.replace('varying vec2 gw;', 'varying vec2 gw;varying vec4 hv;').replace('#include <color_fragment>', '#include <color_fragment>\n{float ca=n2(gw*.16),cb=n2(gw*.5+3.);diffuseColor.rgb*=hv.rgb*(1.+(ca-.5)*.5+(cb-.5)*.5);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.32,.29)*(.55+.5*ca+.4*cb)*mix(.12,1.,uDay),hv.a);}'); }; refl.add(new THREE.Mesh(HN.hills, m)); }
+  if (HN.hills) { const m = groundM.clone(); m.polygonOffset = false; dayMat(m, groundM.userData.dayC); m.customProgramCacheKey = () => 'hill-' + V.id; m.onBeforeCompile = sh => { groundM.onBeforeCompile(sh); sh.vertexShader = sh.vertexShader.replace('varying vec2 gw;', 'varying vec2 gw;attribute vec4 hc;varying vec4 hv;').replace('gw=position.xz;', 'gw=position.xz;hv=hc;').replace('#include <common>', '#include <common>\n' + SKY).replace('#include <fog_vertex>', '#include <fog_vertex>\n' + HILLFOG('position.y')); sh.fragmentShader = sh.fragmentShader.replace('varying vec2 gw;', 'varying vec2 gw;varying vec4 hv;').replace('#include <color_fragment>', '#include <color_fragment>\n{float ca=n2(gw*.16),cb=n2(gw*.5+3.);diffuseColor.rgb*=hv.rgb*(1.+(ca-.5)*.5+(cb-.5)*.5);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.32,.29)*(.55+.5*ca+.4*cb)*mix(.12,1.,uDay),hv.a);}'); }; refl.add(new THREE.Mesh(HN.hills, m)); }
 
   const pit = makePit(T, refl, road, U, lampOf);
 

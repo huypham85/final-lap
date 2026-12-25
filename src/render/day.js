@@ -5,6 +5,8 @@ export const DAY = { value: 0 }, SUN = { value: 1 }; // shared by every shader: 
 export const S = new THREE.Vector3(-17, 22, 14).normalize(), SUND = { value: S };
 export const FOG = new THREE.Color(.0195, .0225, .027), NIGHT = FOG.clone();
 export const SKY = 'uniform float uDay,uSun;uniform vec3 uS;', skyU = { uDay: DAY, uSun: SUN, uS: SUND };
+// in the rain by day a hillside keeps as much of its colour as the houses on it (`thin` in place.js); y is the height of the ground
+export const HILLFOG = y => `vFogDepth*=mix(1.,.42,smoothstep(0.,14.,${y})*uDay*(1.-uSun));`;
 const colours = [], insts = [], mats = [], C = new THREE.Color(), CLEAR = new THREE.Color(.47, .6, .76), GREY = new THREE.Color(.37, .41, .45), DULL = new THREE.Color(.62, .67, .73), WHITE = new THREE.Color(1, 1, 1);
 
 // light on a surface with this normal; sun 0..1 is how much of the disc it can see
