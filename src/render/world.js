@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as TX from './tex.js'; import { SPEC } from '../physics.js';
-import { makeStands } from './stands.js'; import { makePit } from './pit.js'; import { HALF_WIDTH, KERB, mod } from '../track.js'; import { makePlace } from './place.js'; import { makeBridge } from './bridge.js'; import { SCAN, weatherBoard, weatherWall } from './scans.js';
+import { makeStands } from './stands.js'; import { makePit } from './pit.js'; import { HALF_WIDTH, KERB, mod } from '../track.js'; import { makePlace } from './place.js'; import { makeBridge } from './bridge.js'; import { makeArches } from './arch.js'; import { SCAN, weatherBoard, weatherWall } from './scans.js';
 export { FOG };
 export const LAMP_GAP = 46; const SANDS = V => V.land === 'sand' || V.land === 'dune';
 import { FOG, HILLFOG, S as SDIR, SKY, dayColors, dayMat, overcast, rest, clearDay, setDay as swapDay, shade, skyU } from './day.js';
@@ -172,7 +172,7 @@ export function makeWorld(T, renderer) {
   const ch = document.createElement('canvas'); ch.width = 2048; ch.height = 136; const c2 = ch.getContext('2d'); c2.fillStyle = '#0c0d0f'; c2.fillRect(0, 0, 2048, 136); for (const x0 of [0, 1504]) for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) { c2.fillStyle = (i + j) % 2 ? '#0c0d0f' : '#f2f3f4'; c2.fillRect(x0 + i * 34, j * 34, 34, 34); } c2.fillStyle = '#fff'; c2.font = 'italic 700 104px "Titillium Web"'; c2.textAlign = 'center'; c2.textBaseline = 'middle'; c2.fillText(V.sign, 1024, 74, 900); const cht = new THREE.CanvasTexture(ch); cht.colorSpace = THREE.SRGBColorSpace; cht.anisotropy = 8;
   for (const q of [1, -1]) { const o = new THREE.Mesh(new THREE.PlaneGeometry(gw + .1, 1.6), new THREE.MeshBasicMaterial({ map: cht, color: 0xa4a8ac })); o.position.set(.47 * q, 7.6, gc); o.rotation.y = q * Math.PI / 2; gantry.add(o); }
   const lights = [0, 1, 2, 3, 4].map(i => { bx(.24, 1.35, .66, -.6, 6.0, (i - 2) * .9, darkSteel); const m = new THREE.MeshBasicMaterial({ color: 0x140202 }); m.userData.day = 1; for (const y of [5.72, 6.28]) { const o = new THREE.Mesh(new THREE.CylinderGeometry(.21, .21, .06, 24).rotateZ(Math.PI / 2), m); o.position.set(-.74, y, (i - 2) * .9); gantry.add(o); } return m; });
-  refl.add(gantry);
+  refl.add(gantry); makeArches(T, refl, darkSteel);
   // --- marshal light panels
   const pn = 40, pan = inst(new THREE.BoxGeometry(1.1, .8, .12), darkSteel, pn), panL = inst(new THREE.PlaneGeometry(.96, .66), ledPanel(dayMat(new THREE.MeshBasicMaterial({ color: new THREE.Color(.04, .85, .22), side: THREE.DoubleSide }), new THREE.Color(.05, 1.1, .3))), pn); for (let i = 0; i < pn; i++) { const p = T.at(T.startS + 60 + i * T.length / pn, (i % 2 ? 1 : -1) * (T.edge(T.startS + 60 + i * T.length / pn, i % 2 ? 1 : -1) + .1)); Q.setFromEuler(E.set(0, p.h - Math.PI / 2, 0)); pan.setMatrixAt(i, M.compose(v3(p.x, 2.3 + p.z, -p.y), Q, v3(1, 1, 1))); panL.setMatrixAt(i, M.compose(v3(p.x - Math.cos(p.h) * .08, 2.3 + p.z, -(p.y - Math.sin(p.h) * .08)), Q, v3(1, 1, 1))); panL.setColorAt(i, new THREE.Color(1, 1, 1)); }
   // yellow before an accident, green everywhere else

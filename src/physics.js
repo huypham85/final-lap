@@ -12,11 +12,13 @@ const shape = r => Math.sin(C * Math.atan(B * r));
 export const invShape = x => Math.tan(Math.asin(clamp(x, 0, .995)) / C) / B;
 const torque = rpm => { const x = (rpm - 9300) / 9300; return 590 * Math.max(0, 1 - .75 * x * x) * clamp((RMAX + 350 - rpm) / 450, 0, 1); }; // soft limiter: fades, never chatters
 
+// what a season's upgrades change on a car; a car without any has all of these
+export const STOCK = { power: 1, down: 1, drag: 1, brake: 1, wear: 1, drain: 1, charge: 1, box: 0, fix: 1 };
 const RUB = [3000, 9000]; // watts of rubbing on a front and a rear tyre over a clean lap, on average
 export function makeCar() {
   return { speed: 0, u: 0, v: 0, x: 0, y: 0, h: 0, vx: 0, vy: 0, r: 0, w: [0, 0, 0, 0], ax: 0, ay: 0, steer: 0, gear: 1, rpm: 4000, shiftT: 0, sinceShift: 9, revT: 0, slip: [0, 0, 0, 0], kap: [0, 0, 0, 0], load: [0, 0, 0, 0], surf: [0, 0, 0, 0], waterAt: [0, 0, 0, 0],
     i: -1, s: 0, d: 0, tow: 0, tcOn: 0, absOn: 0, hit: 0, throttle: 0, brake: 0, grip: 1, tyre: null, tf: [1, 1, 1, 1], tg: 1, limit: 0, wide: false, spinA: [0, 0, 0, 0],
-    z: 0, vz: 0, tr: 0, tp: 0, wr: 0, wp: 0, dmg: null, frail: 0, bang: [], out: false, gone: false, valve: 1, batt: 1, boosting: 0, ctl: { boost: false, steer: 0, throttle: 0, brake: 0, up: false, down: false }, assist: { tc: 1, abs: 1, steer: 1, auto: true, brk: 1 } };
+    z: 0, vz: 0, tr: 0, tp: 0, wr: 0, wp: 0, up: STOCK, dmg: null, frail: 0, bang: [], out: false, gone: false, valve: 1, batt: 1, boosting: 0, ctl: { boost: false, steer: 0, throttle: 0, brake: 0, up: false, down: false }, assist: { tc: 1, abs: 1, steer: 1, auto: true, brk: 1 } };
 }
 export function placeCar(c, T, s, d, v = 0) {
   const p = T.at(s, d); Object.assign(c, { speed: v, u: v, v: 0, tow: 0, x: p.x, y: p.y, h: p.h, vx: v * p.tx, vy: v * p.ty, r: 0, ax: 0, ay: 0, steer: 0, gear: 1, rpm: 4000, shiftT: 0, revT: 0, sinceShift: 9, hit: 0, z: 0, vz: 0, tr: 0, tp: 0, wr: 0, wp: 0 });
@@ -26,11 +28,11 @@ export function placeCar(c, T, s, d, v = 0) {
 export const maxLatAcc = v => 1.3 * (G + .5 * RHO * S.ClA * v * v / S.m);
 
 export function stepCar(c, T, dt = DT) {
-  const cs = Math.cos(c.h), sn = Math.sin(c.h); let gr = T.grip;
+  const cs = Math.cos(c.h), sn = Math.sin(c.h), up = c.up || STOCK; let gr = T.grip;
   const u = c.vx * cs + c.vy * sn, v = -c.vx * sn + c.vy * cs, sp = Math.hypot(u, v);
   const q = T.project(c.x, c.y, c.i); c.i = q.i; c.s = q.s; c.d = q.d;
   // tyres: compound, wear and heat scale the grip of each corner; without a tyre set it is always 1
-  const Yt = c.tyre, tf = c.tf; if (Yt) { const g = gripOf(Yt.k, T.wet); for (let k = 0; k < 4; k++) tf[k] = g * wearGrip(Yt.wear[k]) * heatGrip(Yt.heat[k]); c.tg = (tf[0] + tf[1] + tf[2] + tf[3]) / 4; gr *= c.tg; }
+  const Yt = c.tyre, tf = c.tf; if (Yt) { const g = gripOf(Yt.k, T.wet), hop = c.dmg?.flat.some(f => f) ? .74 : 0; /* on a burst tyre the car is slow enough already: worn ones beside it must not leave it stranded on a hill */ for (let k = 0; k < 4; k++) tf[k] = g * Math.max(hop, wearGrip(Yt.wear[k])) * heatGrip(Yt.heat[k]); c.tg = (tf[0] + tf[1] + tf[2] + tf[3]) / 4; gr *= c.tg; }
   // damage: lost wings and a torn floor cost downforce, a flat tyre or a bent arm costs grip on its corner
   const dm = c.dmg, wl = dm ? (dm.wing[0] + dm.wing[1]) / 2 : 0; if (dm) { if (!Yt) tf.fill(1); for (let k = 0; k < 4; k++) tf[k] *= (1 - .25 * dm.sus[k]) * (dm.flat[k] ? .5 : 1); const h = Math.max(.35, (1 - .2 * wl - .22 * dm.rear - .12 * dm.floor) * (1 - .1 * (dm.sus[0] + dm.sus[1] + dm.sus[2] + dm.sus[3])) * (dm.flat.some(f => f) ? .62 : 1)); c.tg = (Yt ? c.tg : 1) * h; gr *= h; }
   const tnx = -T.TY[c.i], tny = T.TX[c.i];
@@ -46,14 +48,14 @@ export function stepCar(c, T, dt = DT) {
   const wheelRpm = wr * rat * 30 / Math.PI, launch = 4500 + 4000 * thr;
   c.rpm = Math.max(c.gear === 1 || c.gear < 0 ? launch * clamp(1 - Math.abs(u) / 22, 0, 1) : 0, wheelRpm, 3500);
   if (c.gear > 0) {
-    let up = c.ctl.up, down = c.ctl.down;
+    let next = c.ctl.up, down = c.ctl.down;
     if (A.auto && c.sinceShift > .18) {
       const ground = u / S.R * rat * 30 / Math.PI;
       // spinning wheels reach the limiter before the car does, so listen to both
-      up = c.gear < 8 && (ground > 11350 || (wheelRpm > 11450 && ground > 9800));
+      next = c.gear < 8 && (ground > 11350 || (wheelRpm > 11450 && ground > 9800));
       down = c.gear > 1 && u / S.R * RATIO[c.gear - 2] * 30 / Math.PI < (thr > .3 ? 9100 : 10100);
     }
-    if (up && c.gear < 8) { c.gear++; c.shiftT = .04; c.sinceShift = 0; }
+    if (next && c.gear < 8) { c.gear++; c.shiftT = .04; c.sinceShift = 0; }
     else if (down && c.gear > 1 && u / S.R * RATIO[c.gear - 2] * 30 / Math.PI < RMAX * 1.02) { c.gear--; c.shiftT = .06; c.sinceShift = 0; }
     c.ctl.up = c.ctl.down = false;
   }
@@ -70,7 +72,7 @@ export function stepCar(c, T, dt = DT) {
   c.steer += clamp(target - c.steer, -5.5 * dt, 5.5 * dt);
 
   // loads
-  const qd = .5 * RHO * sp * sp, down = qd * S.ClA * (1 - .07 * c.tow) * (dm ? 1 - .22 * dm.floor : 1), drag = qd * S.CdA * (1 - .36 * c.tow) * (dm ? 1 + .06 * wl - .16 * dm.rear : 1), df = down * S.aeroFront * (1 - .62 * wl), dr = down * (1 - S.aeroFront) * (dm ? 1 - .6 * dm.rear : 1);
+  const qd = .5 * RHO * sp * sp, down = qd * S.ClA * up.down * (1 - .07 * c.tow) * (dm ? 1 - .22 * dm.floor : 1), drag = qd * S.CdA * up.drag * (1 - .36 * c.tow) * (dm ? 1 + .06 * wl - .16 * dm.rear : 1), df = down * S.aeroFront * (1 - .62 * wl), dr = down * (1 - S.aeroFront) * (dm ? 1 - .6 * dm.rear : 1);
   const lt = S.m * c.ax * S.h / S.L, wf = S.m * G * S.b / S.L + df - lt, wrr = S.m * G * S.a / S.L + dr + lt;
   const lat = S.m * c.ay * S.h / (2 * S.tw);
   // wheel order: FL FR RL RR; left turn (ay>0) loads the right side
@@ -90,10 +92,10 @@ export function stepCar(c, T, dt = DT) {
   c.throttle = thr; c.brake = brk;
   const coast = 75 * clamp((c.rpm - 4000) / 6000, 0, 1) * clamp(wr / 10, 0, 1);
   // seamless box: the next gear is already engaged, so an upshift only dips the drive
-  let Te = torque(c.rpm) * thr * tcut * (c.shiftT > 0 ? .72 : 1) - coast * (1 - thr);
+  let Te = torque(c.rpm) * up.power * thr * tcut * (c.shiftT > 0 ? .72 : 1) - coast * (1 - thr);
   // battery boost: +130 kW while it lasts, recharged under braking
   const bo = c.ctl.boost && c.batt > 0 && thr > .5 && c.gear > 0 && u > 12; c.boosting = bo ? 1 : 0;
-  c.batt = clamp(c.batt + dt * (bo ? -.13 : brk * clamp(sp / 40, 0, 1) * .11 + .006), 0, 1);
+  c.batt = clamp(c.batt + dt * (bo ? -.13 * up.drain : (brk * clamp(sp / 40, 0, 1) * .11 + .006) * up.charge), 0, 1);
   if (bo) Te += 130000 / Math.max(c.rpm * Math.PI / 30, 600) * tcut;
   const Tw = c.gear > 0 ? Te * RATIO[c.gear - 1] / 2 : -Te * RATIO[0] / 2;
   const lock = clamp(45 * (c.w[2] - c.w[3]), -700, 700);
@@ -125,10 +127,10 @@ export function stepCar(c, T, dt = DT) {
     c.kap[k] = (w * S.R - px) / V0; c.slip[k] = rho;
     if (Yt) { // rubbing power, against what a clean lap averages on that axle
       const pw = (Math.abs(Fx * (w * S.R - px)) + Math.abs(Fy * py)) / (f ? RUB[0] : RUB[1]), P = Math.min(pw, 9);
-      Yt.wear[k] += dt * P * wearRate(Yt.k, T.wet) * wearHeat(Yt.heat[k]) / (Yt.life * 88); Yt.heat[k] += dt / 26 * (.52 * sp / 52 + .6 * P - Yt.heat[k]);
+      Yt.wear[k] += dt * P * wearRate(Yt.k, T.wet) * wearHeat(Yt.heat[k]) / (Yt.life * Yt.rub * 88) * up.wear; Yt.heat[k] += dt / 26 * (.52 * sp / 52 + .6 * P - Yt.heat[k]);
     }
     // brake power aid: more stopping force for the same slip, so locking and turn-in feel unchanged
-    if (Fx < 0 && px > 1) Fx *= 1 + ((A.brk || 1) - 1) * Math.min(1, brk * 4);
+    if (Fx < 0 && px > 1) Fx *= 1 + ((A.brk || 1) * up.brake - 1) * Math.min(1, brk * 4);
     Fx -= roll * Fz * clamp(px / 2, -1, 1);
     const bx = f ? Fx * cd - Fy * sd : Fx, by = f ? Fx * sd + Fy * cd : Fy;
     FX += bx; FY += by; MZ += lx * by - ly * bx;

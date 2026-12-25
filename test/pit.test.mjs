@@ -31,6 +31,15 @@ test('a player may also drive in alone: limiter on, stop in the box, new tyres, 
   for (let i = 0; i < 60 / DT && !ks.includes('pitout'); i++) { const r = T.rel(c.s), L = 5 + c.speed * .4, y = q => c.stops ? G.path(q) + (G.box - G.lane) * (1 - sm((q - b - 3) / 23)) : G.lane + (G.box - G.lane) * sm((q - b + 30) / 25), q = T.at(c.s + L, y(r + L)), a = Math.atan2(q.y - c.y, q.x - c.x) - c.h; c.ctl.steer = Math.max(-1, Math.min(1, Math.atan2(Math.sin(a), Math.cos(a)) * 2.5)); const vt = c.stops ? 60 : Math.sqrt(8 * Math.max(0, b - r)); c.ctl.throttle = c.speed < vt ? 1 : 0; c.ctl.brake = c.speed > vt ? .5 : 0; if (r > G.lim0 + 12 && r < G.lim1 && c.d > 9) vmax = Math.max(vmax, c.speed); R.step(DT); ks.push(...R.events.splice(0).map(e => e.k)); }
   assert.equal(c.pit.auto, false); assert(ks.includes('go4') && ks.includes('pitout'), ks.join()); assert.equal(c.tyre.k, 'M'); assert(vmax * 3.6 < 84, String(vmax * 3.6)); assert.equal(c.pen, 0);
 });
+test('old tyres hurt at every distance: one stop beats none, and the lives keep their order', () => {
+  for (const at of [{ lap: 108, loss: 19.2 }, { lap: 74, loss: 20.7 }, { lap: 89, loss: 24.1 }]) for (const laps of [3, 5, 10, 20]) {
+    const o = { left: laps, laps, mode: 1, at, wetAt: () => 0 }, best = Math.min(...['S', 'M', 'H'].map(k => plan({ ...o, tyre: makeTyre(k, laps, 1, .8, at) }).cost)), none = Math.min(...['S', 'M', 'H'].map(k => plan({ ...o, tyre: makeTyre(k, laps, 1, .8, at), pitCost: 1e5 }).cost));
+    assert(none - best > 1 && none - best < 25, `${laps} laps: ${none - best}`); const l = ['S', 'M', 'H'].map(k => makeTyre(k, laps, 1, .8, at).life); assert(l[0] * 1.25 < laps && l[0] < l[1] && l[1] < l[2]); }
+});
+test('no tread left: the tyre bursts if the driver carries on, and the car still gets round', () => {
+  const R = makeRace(T, { laps: 3, weather: 'dry', damage: 2, safety: 0, cars: [{ team: 0, skill: .88, tyre: 'M', box: 0 }] }), c = R.cars[0], ks = []; c.errs = false; let set = false;
+  run(R, 420, ev => { ks.push(...ev.map(e => e.k)); c.pit.want = false; if (!set && c.dist > 900) { set = true; c.tyre.wear[2] = c.tyre.burst + .01; } }); assert.equal(ks.filter(k => k === 'burst').length, 1); assert(c.done, `only ${c.lapT.length} laps`);
+});
 test('worn tyres are felt: grip falls faster and faster as the tread goes', () => {
   const g = [1, .5, .25, 0].map(left => wearGrip(1.25 * (1 - left))); assert.equal(g[0], 1); assert(g[1] > .95 && g[1] < .98); assert(g[2] < .9); assert(g[3] < .75); assert(wearGrip(3) >= .5);
 });

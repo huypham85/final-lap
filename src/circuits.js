@@ -60,4 +60,7 @@ export const CIRCUITS = [
   { id: 'yas', name: 'Yas Marina Circuit', place: 'Abu Dhabi, UAE', country: 'United Arab Emirates', flag: 'ae', length: 5281, turns: 16, sign: 'YAS MARINA CIRCUIT', board: 'YAS MARINA', hotel: 4700, fans: ['ABU DHABI', 'YAS YAS YAS', 'MARHABA', 'TWILIGHT'], ...O.YAS, street: 1, gap: [12, 21], kerb: [[.012, .07, .30], [.40, .40, .39]], paint: [.018, .10, .19], land: 'sand', pit: PIT, turn: [258, 504, 570, 722, 1342, 2528, 2588, 2673, 3511, 4105, 4241, 4353, 4471, 4767, 4991, 5080],
     stands: [[-240, 210, -1], [10, 200, -1], [330, 90, -1]] },
 ];
+// measured with a clean lap and a clean stop: how much a circuit rubs off its worst tyre (1 is the scale of the tyre model), and the seconds a stop costs
+const TOLL = { hanoi: [1.2, 19.2], melbourne: [1.35, 21.2], shanghai: [1.58, 21.5], bahrain: [1.18, 23], suzuka: [1.64, 21.6], miami: [1.32, 20.1], jeddah: [1.49, 22.6], montreal: [0.92, 20.5], monaco: [0.92, 16.8], spielberg: [0.97, 20.7], barcelona: [1.58, 21.2], silverstone: [1.64, 17.4], spa: [1.77, 18.2], zandvoort: [1.45, 19.7], hungaroring: [1.27, 21.4], monza: [1.14, 24.1], madrid: [1.69, 19.6], singapore: [1.16, 17.8], baku: [1.21, 23.9], austin: [1.42, 20.8], mexico: [0.92, 22.8], interlagos: [1.47, 22.4], vegas: [1.24, 19.9], yas: [1.37, 18.3], lusail: [1.6, 23.2] };
+for (const c of CIRCUITS) [c.rub, c.loss] = TOLL[c.id];
 export const circuit = id => CIRCUITS.find(c => c.id === id) || CIRCUITS[0];

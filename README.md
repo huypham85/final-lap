@@ -14,6 +14,7 @@ Hanoi built this circuit for a 2020 Formula 1 race that was cancelled. I'm an F1
 - All 24 circuits of the 2026 Formula 1 calendar as first announced, from Melbourne to Abu Dhabi, including Bahrain and Jeddah, whose races were later called off. Each has its own layout, pit lane, landmarks and flags: the harbour and tunnel in Monaco, the crossover in Suzuka, the firs of Spa, the dunes of Zandvoort. Pick one from a grid of maps, flags and your best laps
 - Race highlights: the start, your passes, contacts, pit stops and the finish, cut into a film of about a minute with slow-motion replays. Watch it after the race or save it as a video
 - Save the result as a picture, with the full classification and your car
+- A season: 6, 10 or all 25 rounds, or your own pick, with points for the first ten as in Formula 1, prize money, a sponsor's target for each race and a cup for the champion. Seven parts of the car can be upgraded, three times each, and the rivals spend their money too. Your progress is saved after every round
 - Qualifying: one session, or Q1, Q2 and Q3 with the slowest cars going out. The result sets the grid, and a lap that breaks track limits is deleted
 - Your own race number and helmet: ten designs in 15 colours, with six visor tints
 - Crashes that depend on what touches what. Wings break off, tyres puncture, suspension bends and wheels can climb over each other. A new nose costs about 8 seconds in the pits, and a broken suspension ends your race. Damage can be reduced or switched off
@@ -26,8 +27,8 @@ Hanoi built this circuit for a 2020 Formula 1 race that was cancelled. I'm an F1
 - Night under floodlights or day in the sun, in any weather
 - Two players on one screen: one on the keyboard, one on a gamepad, driving for the same team or for two different ones
 - 1 to 10 opponents, four difficulty levels, races from 1 to 20 laps, and free practice
-- Soft, medium, hard, intermediate and wet tyres that heat up and wear out. A dry race of 5 laps or more needs two different compounds
-- Worn tyres lose grip: about 4% at half tread, 27% with none left. Sliding wears them, and an overheated tyre wears faster. Its gauge gets a red outline
+- Soft, medium, hard, intermediate and wet tyres that heat up and wear out. A dry race of 3 laps or more needs two different compounds, and one stop beats none at every distance
+- Worn tyres lose grip: about 4% at half tread, 40% with none left, which costs over 20 seconds a lap. Carry on after that and one may burst. Sliding wears them, and an overheated tyre wears faster. Its gauge gets a red outline
 - Track limits: three warnings for putting all four wheels over the white line, then 5 seconds each time. You can turn this off under Rules and tyres
 - Pit stops: drive into the lane at 80 km/h, stop at your team's garage and a 16-person crew changes all four wheels. Call it too late to slow down and the stop moves to the next lap
 - Tyre slip, downforce, slipstream and a battery boost, simulated 240 times a second
@@ -80,6 +81,7 @@ For two players, set Players to 2 in the menu. Player 1 has the keyboard and pla
 | File | What it does |
 |---|---|
 | `src/physics.js` | Tyres, engine, gearbox, aerodynamics, walls and contact |
+| `src/season.js` | Calendar, points, money and upgrades of a season |
 | `src/tyres.js` | Tyre compounds, wear, temperature and pit strategy |
 | `src/track.js` | Circuit shape, pit lane, wall distances, racing line and standing water |
 | `src/ai.js`, `src/race.js` | Opponents, race rules, timing and weather |

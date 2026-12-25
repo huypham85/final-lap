@@ -2,7 +2,7 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { makeTrack } from '../src/track.js'; import { CIRCUITS } from '../src/circuits.js'; import { makeRace } from '../src/race.js'; import * as P from '../src/physics.js'; const { DT } = P;
 // the same dice every time
 let seed = 7; Math.random = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-const go = (id, laps, when, o = {}) => { seed = 7;
+const go = (id, laps, when, o = {}) => { seed = 21;
   const T = makeTrack(id), R = makeRace(T, { laps, weather: o.weather || 'light', damage: 2, wear: 0, ...o, cars: Array.from({ length: 8 }, (_, i) => ({ team: i, skill: .84 - i * .008, box: i })) }), ev = [], seen = { max: 0, passes: 0 }; let done = 0, ord = null;
   for (let i = 0; i < 900 / DT && !R.cars.every(c => c.done || c.out && c.gone); i++) {
     R.step(DT); if (!done && R.t > when) { done = 1; R.retire(R.cars[2], 'test'); } for (const e of R.events.splice(0)) ev.push({ ...e, t: R.t }); const N = R.neutral;

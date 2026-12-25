@@ -26,9 +26,9 @@ export function trees() { // four trees side by side: two palms, two broadleaf
 }
 // the Doz logo arrives a moment after the canvas is painted
 let logo; export function dozLogo(t, draw) { if (!logo) { logo = new Image(); logo.src = dozUrl; } const go = () => { draw(logo); t.needsUpdate = true; }; if (logo.complete && logo.naturalWidth) go(); else logo.addEventListener('load', go, { once: true }); }
-// a sheet of 12 boards, 6 to a row: eight sponsors, then four for Doz. Each 8 m of wall shows one of them, picked at random, about a third of them Doz
+// a sheet of 12 boards, 6 to a row: eight sponsors, then four for Doz. Each 8 m of wall shows one of them, picked at random, well over half of them Doz
 const DOZ = [['Doz: Pill Reminder & Tracker', '#0b2f2c', '#ffffff'], ['getdoz.app', '#eef5f3', '#0b3b36'], ['#1 Medication Tracker', '#0a7868', '#ffffff'], ['#1 Medication Tracker', '#eef5f3', '#0a6156']];
-export function boardPicks(n = 256, dice = Math.random) { const a = []; for (let i = 0; i < n; i++) { let k; do k = dice() < .36 ? 8 + Math.floor(dice() * 4) : Math.floor(dice() * 8); while (k === a[i - 1] || i === n - 1 && k === a[0]); a.push(k); } return a; }
+export function boardPicks(n = 256, dice = Math.random) { const a = []; for (let i = 0; i < n; i++) { let k; do k = dice() < .6 ? 8 + Math.floor(dice() * 4) : Math.floor(dice() * 8); while (k === a[i - 1] || i === n - 1 && k === a[0]); a.push(k); } return a; }
 export function boards(name = 'HANOI CIRCUIT') {
   const A = [['FINAL LAP', '#0c0d0f', '#ffffff', '#e3202c'], ['NORDLYS', '#e9ebed', '#12356b', '#e3202c'], ['KESTRAL', '#0d4a3a', '#f2f4ef', '#f0b51e'], ['MIRAFJORD', '#a3141c', '#ffffff', '#ffffff'], ['ORIEL', '#0f1c33', '#d9b36a', '#d9b36a'], [name, '#b3121c', '#ffffff', '#ffd21f'], ['HALDEN BANK', '#123b8c', '#ffffff', '#7fd0ff'], ['TORVIK', '#f0b400', '#141310', '#141310']], w = 1024, h = 128, [c, g] = cv(w * 6, h * 2), at = [];
   [...A, ...DOZ].forEach(([t, bg, fg, ac], i) => { const x = i % 6 * w; g.save(); g.translate(0, i < 6 ? 0 : h); g.fillStyle = bg; g.fillRect(x, 0, w, h); g.save(); g.beginPath(); g.rect(x, 0, w, h); g.clip();
