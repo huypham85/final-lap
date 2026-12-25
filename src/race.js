@@ -46,10 +46,10 @@ export function makeRace(T, { cars, laps, free, quali = null, damage = 0, safety
     if (!p.on && !c.done) {
       // a fast approach has to brake for the lane before the way in even begins
       const v0 = 21.7 ** 2 + 16 * T.grip * c.tg * (T.pit.lim0 - 4 - T.pit.r0), into = p.want && r > T.pit.r0 - Math.max(0, c.speed ** 2 - v0) / (16 * T.grip * c.tg) - 10 && !tooLate(c, r) && c.u > 3, there = z === 2 && T.pd(c.d) > 10.1;
-      if (into || there) { Object.assign(p, { on: true, served: false, t0: R.t, fined: false }); if (c.human) { p.auto = p.want; p.to = R.nextFor(c); } else p.to ??= R.nextFor(c); R.events.push({ k: 'pitin', c }); }
+      if (into || there) { Object.assign(p, { on: true, served: false, t0: R.t, fined: false }); if (c.human) { p.auto = p.want; p.to = R.nextFor(c); } else p.to ??= R.nextFor(c); if (quali) { p.was = c.outLap; c.outLap = true; } R.events.push({ k: 'pitin', c }); }
     }
     // slid past the way in and now beside the pit wall on the track: give the wheel back and keep the call for the next lap
-    if (p.on && !p.served && z === 2 && T.pd(c.d) < 9.9) { Object.assign(p, { on: false, want: true, slow: 0 }); R.events.push({ k: 'pitmiss', c }); }
+    if (p.on && !p.served && z === 2 && T.pd(c.d) < 9.9) { Object.assign(p, { on: false, want: true, slow: 0 }); if (quali) c.outLap = p.was; R.events.push({ k: 'pitmiss', c }); }
     c.limit = p.on && r > T.pit.lim0 && r < T.pit.lim1 && T.pd(c.d) > 9 ? T.pit.speed : 0;
     if (!p.on) return;
     if (c.limit && c.human && !p.auto && !p.fined && c.speed > T.pit.speed + 1.6 && r < T.pit.lim0 + 12) { p.fined = true; c.pen += 5; R.events.push({ k: 'pen', c, t: 5, why: 'Speeding in the pit lane' }); }
@@ -65,7 +65,7 @@ export function makeRace(T, { cars, laps, free, quali = null, damage = 0, safety
   // track limits: three warnings, then 5 s each time all four wheels go over the white line.
   // One trip counts once, until the car has been back for a second; being knocked off is forgiven.
   function limits(c, dt) {
-    if ((free && !quali) || !strict || c.done || c.out || c.pit.on) return;
+    if (c.outLap || (free && !quali) || !strict || c.done || c.out || c.pit.on) return;
     if (!c.wide) { c.back += dt; if (c.back > 1) c.off = false; return; }
     c.back = 0; if (c.off || c.speed < 12) return; c.off = true; if (R.t - c.bump < 2.5) return;
     if (quali) { if (!c.bad && c.dist >= 0) { c.bad = true; R.events.push({ k: 'bad', c }); } return; }
@@ -76,7 +76,15 @@ export function makeRace(T, { cars, laps, free, quali = null, damage = 0, safety
     const s = c.svc, half = s.dur * .5; s.t += dt; s.a = s.t < half ? s.t : Math.max(half, s.t - s.work); Object.assign(c, { vx: 0, vy: 0, r: 0, speed: 0, u: 0, v: 0, ax: 0, ay: 0, gear: 1, throttle: 0, brake: 1, rpm: c.rpm + (5200 - c.rpm) * Math.min(1, dt * 4), w: [0, 0, 0, 0] });
     if (!s.k && s.a > half) { s.k = 1; setTyre(c, c.pit.to, .72); c.stops++; if (c.dmg) { c.dmg.flat.fill(0); if (s.work) { if (c.dmg.wing[0] + c.dmg.wing[1] > .12) c.fixes.push('nose'); if (c.dmg.rear > .3) { c.fixes.push('rear'); c.dmg.rear = 0; } c.dmg.wing.fill(0); } c.dmg.sus = c.dmg.sus.map(v => v * .5); } }
     if (s.a < s.dur) return; const r = T.rel(c.s); if (s.t < s.dur + s.work + 6 && c.rivals.some(o => { const g = T.rel(o.s) - r; const theirs = T.pit.boxAt(o.box) - r; return T.pd(o.d) > 11 && T.pd(o.d) < 17.8 && o.speed > 2 && g > -48 && g < 8 && !(o.pit.on && !o.pit.served && theirs < -2 && g < theirs); })) return;
-    c.svc = null; R.events.push({ k: 'go4', c, t: s.t });
+    c.svc = null; c.fresh = quali ? .001 : 0; R.events.push({ k: 'go4', c, t: s.t });
+  }
+  // Qualifying: a lap spent coming in and going out again would cost most of the session. So once it has pulled away
+  // from its box the car is put back on the road, rolling, ahead of the line: where the session itself starts.
+  function rejoin(c, dt) {
+    c.fresh += dt; const r = T.rel(c.s); if (c.fresh < 1.6 && r < T.pit.b - 20) return;
+    const need = (q, wide) => c.rivals.every(o => { if (o.gone || T.zone[o.i] && T.pd(o.d) > 10.1) return true; const g = mod(o.s - T.startS + q + T.length / 2, T.length) - T.length / 2; return g > 45 * wide || g < -160 * wide; }), at = [1, .6, .3].flatMap(w => Array.from({ length: 14 }, (_, i) => 260 + i * 30).filter(q => need(q, w)).slice(0, 1))[0] ?? 260;
+    const line = Math.round((c.dist - r) / T.length); P.placeCar(c, T, T.startS - at, T.lineAt(T.startS - at), roll(T.startS - at)); c.ps = c.s; c.wrong = c.fresh = 0; c.dist = line * T.length - at; c.goal = line * T.length; c.secN = Math.max(0, line * 3 - 1); c.outLap = true;
+    Object.assign(c.pit, { on: false, want: false, to: null, served: false, slow: 0, jam: 0 }); c.limit = 0; R.events.push({ k: 'rejoin', c });
   }
   // carried on without any tread: the carcass gives way
   function burst(c) { const { wear: w, burst: b } = c.tyre; if (c.dmg.flat.some(f => f)) return; for (let k = 0; k < 4; k++) if (w[k] > b) { c.dmg.flat[k] = 1; R.events.push({ k: 'burst', c, i: k }); return; } }
@@ -93,11 +101,14 @@ export function makeRace(T, { cars, laps, free, quali = null, damage = 0, safety
   // now and then a rival's engine gives up
   const weak = cars.length > 3 && !free && laps > 1 && Math.random() < luck ? R.cars.filter(c => !c.human) : []; let fail = weak.length ? { c: weak[Math.floor(Math.random() * weak.length)], at: T.length * (.25 + Math.random() * (laps - 1.2)) } : null;
   // qualifying: a lap begun before the flag may be finished; after it the car is done and heads for the garage
-  function timed(c, dt, L) {
+  const flag = c => { c.done = true; R.events.push({ k: 'flag', c }); };
+  function timed(c, dt) {
     if (c.done) { c.away = (c.away || 0) + dt; if (c.away > 9 && !c.human) { c.gone = true; c.d = 99; c.speed = 0; } return; }
-    if (c.out) return; if (c.dist >= (L + 1) * T.length) {
+    if (c.out) return; c.goal ??= T.length; if (c.outLap) { if (c.dist >= c.goal) { c.goal += T.length; c.lapStart = R.t; c.bad = false; if (!c.pit.on) { c.outLap = false; R.events.push({ k: 'timing', c }); } } else if (R.t >= quali.len) flag(c); return; }
+    if (c.dist >= c.goal) {
+      c.goal += T.length;
       const t = R.t - c.lapStart, bad = c.bad; c.lapT.push(t); c.tyre.age++; c.lapStart = R.t; c.bad = false; const f = !bad && (!R.best || t < R.best.t), own = !bad && (!c.qbest || t < c.qbest); if (f) R.best = { t, c }; if (own) c.qbest = t; R.events.push({ k: 'lap', c, t, fastest: f, own, bad }); if (R.t >= quali.len) c.done = true;
-    } else if (c.dist < 0 && R.t >= quali.len) c.done = true;
+    } else if (c.dist < 0 && R.t >= quali.len) flag(c);
   }
   R.step = dt => { if (weather === 'change' && ++tick % 24 === 0) { sky(); if (!free) { const p = far * laps; if (!past.length || p > past[past.length - 1].p + .02) past.push({ p, w: R.sky.wet }); while (past.length && past[0].p < p - .5) past.shift(); } }
     const go = R.phase !== 'grid';
@@ -110,16 +121,17 @@ export function makeRace(T, { cars, laps, free, quali = null, damage = 0, safety
       if (!go) { c.rpm = 4000 + 5000 * c.ctl.throttle; c.throttle = c.ctl.throttle; continue; }
       if (c.svc) { service(c, dt); c.hit = 0; continue; }
       if (c.human) { const hold = c.pit.on && c.pit.auto; if (hold && !c.kept) { c.kept = c.assist; c.assist = { tc: 2, abs: 2, steer: 1, auto: true, brk: 1 }; } else if (!hold && c.kept) { c.assist = c.kept; c.kept = null; } }
-      if (c.gone) continue; const h0 = c.hit; P.stepCar(c, T, dt); if (wear && c.dmg && !c.done && !c.out) burst(c); if (!c.out) pitStep(c, dt); if (c.hold && c.human && !c.limit && !c.done) c.limit = c.hold.v; limits(c, dt); if (c.bang.length) { for (const b of c.bang) R.events.push({ k: 'crash', c, ...b }); c.bang.length = 0; if (broken(c)) R.retire(c, 'Suspension'); } if (c.hit > h0 + .08) R.events.push({ k: 'hit', c, p: c.hit });
+      if (c.gone) continue; const h0 = c.hit; P.stepCar(c, T, dt); if (wear && c.dmg && !c.done && !c.out) burst(c); if (!c.out) { pitStep(c, dt); if (c.fresh) { if (c.done) c.fresh = 0; else rejoin(c, dt); } } if (c.hold && c.human && !c.limit && !c.done) c.limit = c.hold.v; limits(c, dt); if (c.bang.length) { for (const b of c.bang) R.events.push({ k: 'crash', c, ...b }); c.bang.length = 0; if (broken(c)) R.retire(c, 'Suspension'); } if (c.hit > h0 + .08) R.events.push({ k: 'hit', c, p: c.hit });
       let e = c.s - c.ps; if (e > T.length / 2) e -= T.length; if (e < -T.length / 2) e += T.length; c.ps = c.s; c.dist += e;
       const along = c.vx * T.TX[c.i] + c.vy * T.TY[c.i]; c.wrong = along < -4 ? c.wrong + dt : 0;
       const mk = Math.floor(c.dist / 10); if (mk >= 0 && c.marks[mk] === undefined) c.marks[mk] = R.t;
       const L = c.lapT.length; if (c.lapStart0 === undefined && c.dist >= 0) { c.lapStart0 = 1; c.lapStart = free ? R.t : 0; }
       while (!c.done && !c.out && c.dist >= 0 && c.dist >= (c.secN + 1) * T.length / 3) {
-        const k = c.secN % 3, t = R.t - (c.secN ? c.secStart : c.lapStart), rank = !R.secBest[k] || t <= R.secBest[k] ? 'best' : !c.secBest[k] || t <= c.secBest[k] ? 'own' : 'slow';
+        const k = c.secN % 3, none = c.outLap, t = R.t - (c.secN ? c.secStart : c.lapStart), rank = !R.secBest[k] || t <= R.secBest[k] ? 'best' : !c.secBest[k] || t <= c.secBest[k] ? 'own' : 'slow';
+        if (none) { c.sec = []; c.secN++; c.secStart = R.t; continue; }
         if (k === 0) c.sec = []; c.sec[k] = { t, rank }; R.secBest[k] = Math.min(t, R.secBest[k] ?? 1e9); c.secBest[k] = Math.min(t, c.secBest[k] ?? 1e9); c.secN++; c.secStart = R.t;
       }
-      if (quali) timed(c, dt, L); else if (!c.done && !c.out && c.dist >= (L + 1) * T.length) { const lt = R.t - c.lapStart; c.lapT.push(lt); c.tyre.age++; c.lapStart = R.t; const f = !R.best || lt < R.best.t; if (f) R.best = { t: lt, c }; R.events.push({ k: 'lap', c, t: lt, fastest: f }); if (!free && c.lapT.length >= laps) { c.done = true; if (needStop(c)) { c.pen += 30; R.events.push({ k: 'pen', c, t: 30, why: 'No tyre change' }); } J?.settle(c); c.total = R.t + c.pen; R.events.push({ k: 'finish', c }); }
+      if (quali) timed(c, dt); else if (!c.done && !c.out && c.dist >= (L + 1) * T.length) { const lt = R.t - c.lapStart; c.lapT.push(lt); c.tyre.age++; c.lapStart = R.t; const f = !R.best || lt < R.best.t; if (f) R.best = { t: lt, c }; R.events.push({ k: 'lap', c, t: lt, fastest: f }); if (!free && c.lapT.length >= laps) { c.done = true; if (needStop(c)) { c.pen += 30; R.events.push({ k: 'pen', c, t: 30, why: 'No tyre change' }); } J?.settle(c); c.total = R.t + c.pen; R.events.push({ k: 'finish', c }); }
         else if (!free && c.lapT.length === laps - 1 && !c.pit.on) c.pit.want = false; /* a stop still waiting has no lap left to happen on */ }
     }
     if (fail && fail.c.dist > fail.at) { const { c } = fail; if (c.out || c.done) fail = null; else if (!c.pit.on) { fail = null; R.retire(c, 'Engine'); } }

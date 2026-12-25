@@ -15,9 +15,10 @@ export function scenery(K) {
   const loft = (x, y, a, rings, n, d, k, cap) => { const p = [], ix = [], c = Math.cos(a), s = Math.sin(a); for (const [rx, ry, h, dx = 0, dy = 0] of rings) for (let i = 0; i < n; i++) { const q = (i + .5) / n * 6.28318, u = Math.cos(q) * rx + dx, w = Math.sin(q) * ry + dy; p.push(x + c * u - s * w, h, -(y + s * u + c * w)); } for (let r = 0; r < rings.length - 1; r++) for (let i = 0; i < n; i++) { const j = (i + 1) % n, A = r * n + i, B = r * n + j; ix.push(A, B, A + n, B, B + n, A + n); } if (cap) { const o = (rings.length - 1) * n; for (let i = 1; i < n - 1; i++) ix.push(o, o + i, o + i + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); if (d) sol(g, d, k); return g; };
   const slab = (x, y, w, d, a, h, day, o = {}) => { if (!o.force && !free(x, y, w, d, a, o.gap)) return false; sol(box(x, y, w, d, a, h, o.y || 0), day, o.k); taken.push([x, y, Math.hypot(w, d) / 2]); return true; };
 
-  // --- land. fn gives the height in metres; within `near` metres of the walls it is level
+  // --- land. fn gives the height in metres; within `near` metres of the walls it is level, and at least for the width
+  // of a cell: a triangle with one corner up the slope would otherwise lie over the road
   let height = () => 0; const yard = []; for (let u = -170; u <= 170; u += 17) { const p = T.at(K.ps + u, T.pd(T.pit.face + 14)); yard.push([p.x, p.y]); }
-  const hills = (fn, { near = 34, fade = 150, cell = 38, out = 900, wood = [.50, .66, .52], rock = 0 } = {}) => {
+  const hills = (fn, { near = 34, fade = 150, cell = 38, out = 900, wood = [.50, .66, .52], rock = 0 } = {}) => { near = Math.max(near, cell * 1.42 + 1);
     height = (x, y) => { const h = fn(x, y); if (h <= 0) return 0; const c = clear(x, y); if (c < near) return 0; let m = 1e9; for (const [a, b] of yard) m = Math.min(m, Math.hypot(a - x, b - y)); return h * sm(near, near + fade, c) * sm(22, 70, m); };
     const nx = Math.ceil((x1 - x0 + 2 * out) / cell), ny = Math.ceil((y1 - y0 + 2 * out) / cell), p = [], hc = [], ix = [], H = new Float32Array((nx + 1) * (ny + 1));
     for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const x = x0 - out + i * cell, y = y0 - out + j * cell, h = H[j * (nx + 1) + i] = height(x, y), t = sm(.3, .62, fbm(x * .006, y * .006) + Math.min(.25, h * .004)) * sm(0, 14, h); p.push(x, h - .1, -y); hc.push(...wood.map(v => 1 + (v - 1) * t), rock ? sm(rock, rock * 1.6, h + 40 * (noise(x * .02, y * .02) - .5)) : 0); }

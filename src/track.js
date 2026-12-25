@@ -73,7 +73,7 @@ export function makeTrack(id = 'hanoi') {
   const pit0 = hanoi ? near(-60, -506) : si + Math.round((pit.r0 + 45) / ds), pit1 = hanoi ? near(300, -236) : si + Math.round((pit.r1 - 50) / ds); T.wall = [1, -1].map(q => {
     const w = new Float64Array(n);
     for (let i = 0; i < n; i++) {
-      let v = T.street[i] ? tight : 14; const bend = Math.abs(K[i]); if ((T.street[i] || V.gap && !hanoi) && bend > .008 && K[i] * q < 0) v = open; if (i > pit0 && i < pit1) v = q === g ? 9.6 : 11;
+      let v = T.street[i] ? tight : 14; const bend = Math.abs(K[i]); if ((T.street[i] || V.gap && !hanoi) && bend > .008 && K[i] * q < 0) v = open; if (mod(i - pit0 - 1, n) < mod(pit1 - pit0, n) - 1) v = q === g ? 9.6 : 11; /* the straight may run over the end of the lap's list of points */
       for (let j = -8; j <= 8; j++) { const k = K[mod(i + j, n)] * q; if (k > 0) v = Math.min(v, .74 / k); }
       for (let j = 0; j < n; j += 3) { const a = Math.abs(mod(j - i + n / 2, n) - n / 2); if (a < 45 || T.over && Math.abs(H[i] - H[j]) > 4.4) continue; const dx = X[j] - X[i], dy = Y[j] - Y[i], l = -dx * TY[i] + dy * TX[i]; if (l * q > 0) v = Math.min(v, Math.hypot(dx, dy) / 2 - 1.4); }
       w[i] = Math.max(8.7, v);
