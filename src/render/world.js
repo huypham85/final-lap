@@ -148,7 +148,7 @@ export function makeWorld(T, renderer) {
 
   // --- floodlights: a head of eight lamps on each mast, with a visible beam in the rain
   const lamps = []; const nl = Math.floor(T.length / LAMP_GAP);
-  for (let i = 0; i < nl; i++) { const s = T.startS + i * LAMP_GAP, q = inPit(s) ? -g0 : i % 2 ? 1 : -1, p = T.at(s, q * (T.edge(s, q) + 2.6)); if (!BR.over(p, s)) lamps.push({ x: p.x, y: p.z, z: -p.y, h: p.h, q }); }
+  for (let i = 0; i < nl; i++) { const s = T.startS + i * LAMP_GAP, spot = q => T.at(s, q * (T.edge(s, q) + 2.6)), room = q => { const p = spot(q); return HN.clear(p.x, p.y); }; let q = inPit(s) ? -g0 : i % 2 ? 1 : -1; if (room(q) < 1.5 && !inPit(s) && room(-q) > room(q)) q = -q; /* where two roads run back to back the mast would stand on the other one */ const p = spot(q); if (!BR.over(p, s)) lamps.push({ x: p.x, y: p.z, z: -p.y, h: p.h, q }); }
   HN.plant(lamps);
   const pole = inst(mergeGeometries([new THREE.CylinderGeometry(.08, .17, 13, 10).translate(0, 6.5, 0), new THREE.BoxGeometry(3, .09, .12).translate(0, 12.72, 0), new THREE.BoxGeometry(3, .09, .12).translate(0, 13.32, 0), new THREE.BoxGeometry(.6, 1, .5).translate(0, .5, .1)]), steel, lamps.length);
   const cells = [], hous = []; for (let i = 0; i < 4; i++) for (const y of [0, .6]) { cells.push(new THREE.CircleGeometry(.21, 20).rotateX(.5).translate(-1.05 + i * .7, y, .24)); hous.push(new THREE.CylinderGeometry(.24, .13, .3, 16).rotateX(Math.PI / 2 + .5).translate(-1.05 + i * .7, y + .06, .1)); }

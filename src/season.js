@@ -19,6 +19,13 @@ export const calendar = (n, own = []) => { const pick = n === CIRCUITS.length ? 
 // where the real races are run under lights
 const LIT = ['hanoi', 'bahrain', 'jeddah', 'singapore', 'vegas', 'lusail', 'yas'];
 const r1 = x => Math.round(x * 10) / 10;
+// Weather. Of every six sessions three are dry, one is wet all through, one has light rain and one changes on the way,
+// in any order. Qualifying has its own draw, so it does not tell you what the race will be like
+const BAG = ['dry', 'dry', 'dry', 'light', 'heavy', 'change'];
+function skies(n, dice) { const out = []; while (out.length < n) { const b = [...BAG]; while (b.length) out.push(...b.splice(Math.floor(dice() * b.length), 1)); } return out; }
+export function forecast(S, from, dice = Math.random) { const mix = S.weather === 'mix', n = S.rounds.length - from, race = skies(n, dice), quali = skies(n, dice); for (let i = 0; i < n; i++) Object.assign(S.sky[from + i], { weather: mix ? race[i] : S.weather, quali: mix ? quali[i] : S.weather }); }
+// a season begun when "Changeable" meant that every single race changed, or before qualifying had its own weather
+export function renew(S, dice) { if (S.weather !== 'change' && S.sky.every(k => k.quali)) return false; if (S.weather === 'change') S.weather = 'mix'; forecast(S, S.at, dice); for (const k of S.sky) k.quali ||= k.weather; return true; }
 export const scale = S => 10 / Math.max(4, S.rounds.length);
 
 // o: { rounds, laps, level, quali, weather, time, players: [team index of each], teams: how many there are }
@@ -28,8 +35,8 @@ export function newSeason(o, dice = Math.random) {
   const car = (team, who) => ({ team, who, pts: 0, money: START, up: {}, res: [], taste: who ? null : Object.fromEntries(PARTS.map(p => [p.id, r1(.4 + dice() * 1.6)])) });
   const S = { v: 1, rounds: [...o.rounds], at: 0, laps: o.laps, level: o.level, quali: o.quali, weather: o.weather, time: o.time, cars: [...mine.map((t, k) => car(t, k + 1)), ...ids.map(t => car(t, 0))], sky: [], last: null };
   // the forecast and everybody's form are fixed with the calendar: racing a round again does not change them
-  for (const id of S.rounds) { const x = dice(); S.sky.push({ weather: o.weather !== 'mix' ? o.weather : x < .58 ? 'dry' : x < .74 ? 'light' : x < .88 ? 'change' : 'heavy', time: o.time !== 'real' ? o.time : LIT.includes(id) ? 'night' : 'day', form: S.cars.map(c => c.who ? 0 : Math.round((dice() - .5) * 700) / 10000) }); }
-  shop(S, dice); return S;
+  for (const id of S.rounds) { S.sky.push({ time: o.time !== 'real' ? o.time : LIT.includes(id) ? 'night' : 'day', form: S.cars.map(c => c.who ? 0 : Math.round((dice() - .5) * 700) / 10000) }); }
+  forecast(S, 0, dice); shop(S, dice); return S;
 }
 export const over = S => S.at >= S.rounds.length;
 // most points first; equal on points, the better results decide, as in the real one

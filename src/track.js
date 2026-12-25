@@ -88,7 +88,9 @@ export function makeTrack(id = 'hanoi') {
   const sm = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
   pit.path = r => r < 0 ? 5.2 + (pit.lane - 5.2) * sm(pit.r0 + 2, pit.a - 3, r) : pit.lane - (pit.lane - 5.6) * sm(pit.b - 7, pit.r1 - 2, r);
   T.zone = new Uint8Array(n); T.out = Float64Array.from(T.wall[g > 0 ? 0 : 1]); // zone 1: open to the pit lane, 2: beside the pit wall
-  for (let i = 0; i < n; i++) { const r = T.rel(i * ds); if (r < pit.r0 || r > pit.r1) continue; T.zone[i] = r >= pit.a && r <= pit.b ? 2 : 1; T.out[i] = r < 0 ? 13.9 + 3.1 * sm(pit.r0, pit.a - 15, r) + 6.7 * sm(pit.a + 10, pit.a + 38, r) : 14 + 3 * (1 - sm(pit.b, pit.r1 - 2, r)) + 6.7 * (1 - sm(pit.b - 28, pit.b - 4, r)); }
+  // it opens out before the first box and closes after the last; where the pit straight is short, already beside the way in or out
+  const wide0 = pit.open = Math.min(pit.a + 10, pit.boxAt(0) - 39), wide1 = Math.max(pit.b - 28, pit.boxAt(10) + 11);
+  for (let i = 0; i < n; i++) { const r = T.rel(i * ds); if (r < pit.r0 || r > pit.r1) continue; T.zone[i] = r >= pit.a && r <= pit.b ? 2 : 1; T.out[i] = r < 0 ? 13.9 + 3.1 * sm(pit.r0, pit.a - 15, r) + 6.7 * sm(wide0, wide0 + 28, r) : 14 + 3 * (1 - sm(pit.b, pit.r1 - 2, r)) + 6.7 * (1 - sm(wide1, wide1 + 24, r)); }
   T.outAt = s => T.out[Math.floor(mod(s, length) / ds) % n];
   T.side = (i, q) => q === g && T.zone[i] === 1 ? T.out : T.wall[q > 0 ? 0 : 1]; // the wall you see: beside the way in and out it is the pit lane's outer one
   T.edge = (s, q) => { const f = mod(s, length) / ds, i = Math.floor(f) % n, w = T.side(i, q); return w[i] + (w[(i + 1) % n] - w[i]) * (f - Math.floor(f)); };

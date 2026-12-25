@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { makeTrack } from '../src/track.js'; import * as P from '../src/physics.js'; import { makeDriver } from '../src/ai.js'; import { makeRace, weatherAt, LEVELS } from '../src/race.js';
+import { makeTrack } from '../src/track.js'; import * as P from '../src/physics.js'; import { makeDriver } from '../src/ai.js'; import { fieldSkills, front, makeRace, weatherAt, LEVELS } from '../src/race.js';
 const T = makeTrack();
 test('AI laps cleanly in every weather, faster the drier it is', () => {
   for (const [name, sk] of LEVELS) { let prev = 0; const row = [];
@@ -15,4 +15,10 @@ test('dry braking and cornering are clearly better; slides still possible', () =
 test('changing weather runs both ways and the race finishes', () => {
   for (const dir of [1, -1]) { const R = makeRace(T, { laps: 3, weather: 'change', dir, cars: [{ team: 0, skill: .76 }, { team: 1, skill: .82 }] }); R.cars.forEach(c => { c.errs = false; }); const w0 = T.wet; let off = 0, sky = 0; for (let i = 0; i < 560 / P.DT && !R.cars.every(c => c.done); i++) { R.step(P.DT); if (R.cars.some(c => !c.pit.on && Math.abs(c.d) > 8.5)) off += P.DT; sky += R.events.splice(0).filter(e => e.k === 'sky').length; } assert(R.cars.every(c => c.done)); assert.equal(sky, 1); assert(Math.abs(T.wet - w0) > .95); assert(off < 1); console.log('dir', dir, R.cars.map(c => c.lapT.map(x => x.toFixed(1)).join(' ')), 'off', off.toFixed(2)); }
   assert.deepEqual(weatherAt('dry', 1, .5), { rain: 0, wet: 0 });
+});
+test('a shower and a dry spell: two turns in the weather, both announced, and the field ends on the right tyres', () => {
+  assert.deepEqual([0, .27, 1].map(p => Math.round(weatherAt('change', 2, p).rain)), [0, 1, 0]); assert.deepEqual([0, .4, 1].map(p => Math.round(weatherAt('change', -2, p).rain)), [1, 0, 1]);
+  const got = Array.from({ length: 200 }, () => front(5)); assert(Array.from({ length: 80 }, () => front(3)).every(f => Math.abs(f.dir) === 1)); assert.deepEqual([...new Set(got.map(f => f.dir))].sort((a, b) => a - b), [-2, -1, 1, 2]); assert(got.every(f => f.late >= 0 && f.late < (Math.abs(f.dir) > 1 ? .07 : .2)));
+  for (const [dir, late] of [[2, 0], [2, .07], [-2, 0], [-2, .07]]) { const T = makeTrack(), R = makeRace(T, { laps: 5, weather: 'change', dir, late, cars: fieldSkills(.84, 6).map((skill, i) => ({ team: i, skill, box: i })) }), sky = []; for (let i = 0; i < 900 / P.DT && !R.cars.every(c => c.done || c.out); i++) { R.step(P.DT); for (const e of R.events.splice(0)) if (e.k === 'sky') sky.push(e.up); }
+    console.log(dir, late, R.cars.map(c => c.stints.join('')).join(' ')); assert.deepEqual(sky, dir > 0 ? [true, false] : [false, true]); assert(R.cars.every(c => c.done)); assert(R.cars.every(c => c.stops <= 3)); }
 });

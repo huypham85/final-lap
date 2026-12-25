@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { CIRCUITS } from '../src/circuits.js'; import { BONUS, PARTS, POINTS, PRIZE, SHOW, START, bill, buy, calendar, carOf, newSeason, over, placeOf, price, rate, settle, table, target, valid } from '../src/season.js';
+import { CIRCUITS } from '../src/circuits.js'; import { BONUS, PARTS, POINTS, PRIZE, SHOW, START, bill, buy, calendar, carOf, newSeason, over, placeOf, price, rate, renew, settle, table, target, valid } from '../src/season.js';
 import { archSpots } from '../src/render/arch.js'; import { boardPicks } from '../src/render/tex.js'; import { STOCK } from '../src/physics.js'; import { makeRace } from '../src/race.js'; import { makeTrack } from '../src/track.js';
 const dice = (s = 1) => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const make = (o = {}) => newSeason({ rounds: calendar(10), laps: 5, level: 1, quali: 1, weather: 'mix', time: 'real', players: [3], teams: 11, ...o }, dice(o.seed || 1));
@@ -35,4 +35,13 @@ test('upgrades reach the car, and a car without any drives as before', () => {
 test('Doz: over half of the boards, and one to three bridges at every circuit, clear of the pits and the start', () => {
   const p = boardPicks(4000, dice(5)), share = p.filter(k => k >= 8).length / p.length; assert(share > .5 && share < .7, `${share}`);
   for (const { id } of CIRCUITS) { const T = makeTrack(id), S = archSpots(T); assert(S.length >= 1 && S.length <= 3, id); for (const s of S) { const i = Math.floor(s / T.ds) % T.n, q = Math.abs(s - T.startS); assert(!T.zone[i] && Math.min(q, T.length - q) > 200, id); if (T.tunnel) { const [a, b] = T.tunnel; assert(((s - a) % T.length + T.length) % T.length > b - a, id); } } }
+});
+test('the weather differs from round to round, and qualifying does not give the race away', () => {
+  const kinds = ['dry', 'light', 'heavy', 'change'], count = (S, k) => kinds.map(w => S.sky.filter(q => q[k] === w).length); let same = 0, all = 0, orders = new Set();
+  for (let seed = 1; seed <= 60; seed++) { const S = make({ seed, rounds: calendar(6) }); for (const k of ['weather', 'quali']) assert.deepEqual(count(S, k), [3, 1, 1, 1]); orders.add(S.sky.map(q => q.weather).join()); for (const q of S.sky) { all++; same += q.weather === q.quali; } }
+  assert(orders.size > 35); assert(same / all > .2 && same / all < .5, String(same / all));
+  assert(make({ weather: 'light' }).sky.every(q => q.weather === 'light' && q.quali === 'light')); assert.deepEqual(count(make({ rounds: calendar(CIRCUITS.length) }), 'weather').map(Math.sign), [1, 1, 1, 1]);
+});
+test('a season saved when every race changed gets new weather for the rounds still to come', () => {
+  const S = make({ rounds: calendar(10), weather: 'change' }); S.sky.forEach(q => { delete q.quali; }); settle(S, rows(S), dice()); const form = JSON.stringify(S.sky.map(q => q.form)); assert(renew(S, dice(4))); assert(valid(S, 11)); assert.equal(S.sky[0].weather, 'change'); assert(S.sky.slice(1).filter(q => q.weather === 'change').length <= 2); assert(S.sky.every(q => q.quali)); assert.equal(JSON.stringify(S.sky.map(q => q.form)), form); assert(!renew(S));
 });

@@ -3,15 +3,22 @@ export const LEVELS = [['Easy', .64], ['Medium', .76], ['Hard', .88], ['Expert',
 export const WEATHER = [['Dry', 'dry'], ['Light rain', 'light'], ['Heavy rain', 'heavy'], ['Changeable', 'change']];
 const ease = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 // rain in the air and water on the road, for race progress p (0..1); the road lags the sky
+// dir: 1 rain comes, -1 rain goes, 2 a shower on a dry day, -2 a dry spell on a wet one
 export function weatherAt(kind, dir, p) {
   if (kind === 'dry') return { rain: 0, wet: 0 }; if (kind === 'light') return { rain: .35, wet: .5 }; if (kind === 'heavy') return { rain: 1, wet: 1 };
+  if (dir === 2) return { rain: ease(.06, .2, p) * (1 - ease(.34, .48, p)), wet: ease(.1, .28, p) * (1 - ease(.4, .64, p)) };
+  if (dir === -2) return { rain: 1 - ease(.06, .24, p) * (1 - ease(.56, .74, p)), wet: 1 - ease(.12, .42, p) * (1 - ease(.62, .86, p)) };
   return dir > 0 ? { rain: ease(.15, .5, p), wet: ease(.24, .8, p) } : { rain: 1 - ease(.12, .45, p), wet: 1 - ease(.2, .85, p) };
 }
+// how a changeable session goes: which way, and how much later than usual. A shower must leave time to change back to
+// slicks: when it ended in the last third, rivals stayed out on wets until these were gone and slid off the dry road
+// In fewer than five laps there is only room for one turn
+export const front = (laps, dice = Math.random) => { const dir = [1, -1, 2, -2][Math.floor(dice() * (laps < 5 ? 2 : 4))]; return { dir, late: dice() * (Math.abs(dir) > 1 ? .07 : .2) }; };
 // a field with a spread of pace, quickest at the front; the player starts last
 export const fieldSkills = (level, n) => Array.from({ length: n }, (_, i) => level + (n > 1 ? .035 - .11 * i / (n - 1) : 0));
 // how long a qualifying session lasts: time for two flying laps, a little more with a full field
 export const qualiTime = (lap, n) => lap * (1.72 + .035 * n);
-export function makeRace(T, { cars, laps, free, quali = null, damage = 0, safety = 1, luck = 0, wear = 1, limits: strict = 1, stewards = 1, tyre = 'auto', weather = 'heavy', dir = Math.random() < .5 ? 1 : -1 }) { // cars: [{team, skill|null}] in grid order
+export function makeRace(T, { cars, laps, free, quali = null, damage = 0, safety = 1, luck = 0, wear = 1, limits: strict = 1, stewards = 1, tyre = 'auto', weather = 'heavy', dir = Math.random() < .5 ? 1 : -1, late = 0 }) { // cars: [{team, skill|null}] in grid order
   const R = { L: T.length, t: -1, phase: 'grid', lights: 0, wait: 0, laps, free, cars: [], best: null, events: [], impact: 0, q: quali, over: false, lapRef: T.speedProfile(.85).reduce((t, v) => t + T.ds / v, 0) }; // lapRef: a clean dry lap, in seconds
   // a timed session starts with the cars spread along the road and already rolling
   const room = quali ? Math.min(300, T.length * .5 / cars.length) : 16, prof = quali && T.speedProfile(.6), roll = s => quali ? Math.min(55, prof[Math.floor(mod(s, T.length) / T.ds) % T.n] * .92) : 45;
@@ -21,8 +28,8 @@ export function makeRace(T, { cars, laps, free, quali = null, damage = 0, safety
   R.secBest = [];
   // a dry race of three laps or more needs one change to another dry compound
   R.rule = !free && !!wear && weather === 'dry' && laps >= 3; R.wear = wear;
-  let far = 0, said = 0; R.weather = weather; R.dir = dir;
-  const sky = () => { if (free) { const k = (Math.max(R.t, 0) / 300) % 2; far = k < 1 ? k : 2 - k; } else far = Math.max(far, ...R.cars.map(c => c.dist / (laps * T.length))); R.sky = weatherAt(weather, dir, far); T.setWet(R.sky.wet); if (weather === 'change' && !said && far > .17) { said = 1; R.events.push({ k: 'sky', up: dir > 0 }); } }; sky(); let tick = 0;
+  let far = 0, turn = 0; R.weather = weather; R.dir = dir;
+  const sky = () => { if (free) { const k = (Math.max(R.t, 0) / 300) % 2; far = k < 1 ? k : 2 - k; } else far = Math.max(far, ...R.cars.map(c => c.dist / (laps * T.length))); const r0 = R.sky?.rain; R.sky = weatherAt(weather, dir, far - late); T.setWet(R.sky.wet); const { rain: r } = R.sky, t = r > r0 && r > .03 ? 1 : r < r0 && r < .97 ? -1 : 0; if (t && t !== turn) { turn = t; R.events.push({ k: 'sky', up: t > 0 }); } }; sky(); let tick = 0;
   // --- tyres and strategy
   const span = free ? 12 : laps, at = R.at = { lap: R.lapRef, loss: T.venue.loss, rub: T.venue.rub }, setTyre = (c, k, heat) => { c.tyre = makeTyre(k, span, wear, heat, at); c.tyre.from = Math.max(0, c.dist); if (!c.used.includes(k)) c.used.push(k); c.stints.push(k); };
   // how hard this set has been used so far, next to a clean lap
