@@ -21,7 +21,7 @@ export function makeCar() {
 export function placeCar(c, T, s, d, v = 0) {
   const p = T.at(s, d); Object.assign(c, { speed: v, u: v, v: 0, tow: 0, x: p.x, y: p.y, h: p.h, vx: v * p.tx, vy: v * p.ty, r: 0, ax: 0, ay: 0, steer: 0, gear: 1, rpm: 4000, shiftT: 0, revT: 0, sinceShift: 9, hit: 0, z: 0, vz: 0, tr: 0, tp: 0, wr: 0, wp: 0 });
   c.w = [0, 0, 0, 0].map(() => v / S.R); while (c.gear < 8 && v > TOP[c.gear - 1] * .9) c.gear++;
-  const q = T.project(c.x, c.y); c.i = q.i; c.s = q.s; c.d = q.d;
+  const q = T.project(c.x, c.y, T.over ? Math.floor((s % T.length + T.length) % T.length / T.ds) % T.n : -1); c.i = q.i; c.s = q.s; c.d = q.d;
 }
 export const maxLatAcc = v => 1.3 * (G + .5 * RHO * S.ClA * v * v / S.m);
 
@@ -105,9 +105,9 @@ export function stepCar(c, T, dt = DT) {
     const wx = u - c.r * ly, wy = v + c.r * lx;
     const px = f ? wx * cd + wy * sd : wx, py = f ? -wx * sd + wy * cd : wy;
     const wd = c.d + (lx * cs - ly * sn) * tnx + (lx * sn + ly * cs) * tny, ad = Math.abs(wd);
-    let mu, roll = 0; const wat = T.water(c.s + lx, wd) * T.wet; c.waterAt[k] = wat; if (ad < HALF_WIDTH + .15 || (wd > 0 && T.zone[c.i])) inside++; // touching the white line is still on the track
+    let mu, roll = 0; const wat = T.water(c.s + lx, wd) * T.wet; c.waterAt[k] = wat; if (ad < HALF_WIDTH + .15 || (T.pd(wd) > 0 && T.zone[c.i])) inside++; // touching the white line is still on the track
     if (ad < HALF_WIDTH) { c.surf[k] = 0; mu = 1.36 * (1 - .42 * (Yt ? AQUA[Yt.k] : 1) * Math.max(0, wat - .22) * clamp((sp - 28) / 38, 0, 1)); if (Math.abs(wd - T.line[c.i]) < 1.8) mu *= 1.025 + .28 * T.wet * (1 - T.wet); }
-    else if (wd > 0 && T.zone[c.i] && (T.zone[c.i] === 1 || wd > 10)) { c.surf[k] = 0; mu = 1.3; } // pit lane
+    else if (T.pd(wd) > 0 && T.zone[c.i] && (T.zone[c.i] === 1 || T.pd(wd) > 10)) { c.surf[k] = 0; mu = 1.3; } // pit lane
     else if (ad < HALF_WIDTH + KERB && T.kerb[c.i] > .5) { c.surf[k] = 1; mu = 1.12; }
     else if (T.street[c.i]) { c.surf[k] = 0; mu = 1.18; } // dusty asphalt beside the avenue
     else { c.surf[k] = 2; mu = .62; roll = .055; }

@@ -1,6 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { makeTrack, outline } from '../src/track.js'; import { CIRCUITS } from '../src/circuits.js'; import { makeCar, placeCar, stepCar } from '../src/physics.js'; import { makeDriver } from '../src/ai.js'; import { makeRace } from '../src/race.js';
-for (const V of CIRCUITS) {
+const ONLY = process.env.ONLY?.split(","), L = CIRCUITS.filter(V => !ONLY || ONLY.includes(V.id));
+for (const V of L) {
   test(`${V.id}: right length, corners in order, walls clear of the road`, () => {
     const T = makeTrack(V.id); assert.ok(Math.abs(T.length - V.length) < 12, String(T.length)); assert.equal(V.turn.length, V.turns);
     V.turn.forEach((s, i) => assert.ok(s > (V.turn[i - 1] ?? 0) && s < V.length));

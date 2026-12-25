@@ -24,14 +24,14 @@ export function makeDriver(T, skill) {
   function pitDrive(c, others) {
     const r = T.rel(c.s), v = Math.max(c.speed, 1), b = G.boxAt(c.box), stop = c.pit.to && !c.pit.served;
     const path = q => { const p = G.path(q); return stop || q < b ? c.pit.to ? p + (G.box - p) * sm(b - 30, b - 5, q) : p : c.pit.to ? p + (G.box - p) * (1 - sm(b + 3, b + 26, q)) : p; };
-    const Ld = 4.5 + v * .4, q = T.at(c.s + Ld, path(r + Ld)); steerTo(c, q.x, q.y, v);
+    const Ld = 4.5 + v * .4, q = T.at(c.s + Ld, T.pd(path(r + Ld))); steerTo(c, q.x, q.y, v);
     let vt = Math.min(r > G.lim1 ? 60 : Math.sqrt(21.7 ** 2 + 2 * 8 * T.grip * c.tg * Math.max(0, G.lim0 - 4 - r)), r < G.a || r > G.b ? pace(c, c.s + v * .07) : 99);
     if (stop) vt = Math.min(vt, r > b - .15 ? 0 : Math.sqrt(2 * 4.2 * (b - r)));
-    for (const o of others) { if (o.gone) continue; const gap = T.rel(o.s) - r, lat = Math.abs(o.d - c.d); const joins = o.d > 12 && o.d < 17.8 && o.speed > .5 && c.d > 11 && c.d < 15 && gap > 4;
-      if (gap > 0 && gap < 9 && lat < 5 && o.pit?.on && o.speed > 3 && o.d < 17.5 && c.d < 17.5) vt = Math.min(vt, o.speed * .85); // two go in side by side: the one behind drops back, single file from here
+    for (const o of others) { if (o.gone) continue; const gap = T.rel(o.s) - r, lat = Math.abs(o.d - c.d); const od = T.pd(o.d), cd = T.pd(c.d), joins = od > 12 && od < 17.8 && o.speed > .5 && cd > 11 && cd < 15 && gap > 4;
+      if (gap > 0 && gap < 9 && lat < 5 && o.pit?.on && o.speed > 3 && od < 17.5 && cd < 17.5) vt = Math.min(vt, o.speed * .85); // two go in side by side: the one behind drops back, single file from here
       if (gap > 2 && gap < 60 && lat < (joins ? 4.4 : 2.1) && (r > G.a || gap < 25)) vt = Math.min(vt, Math.sqrt(o.speed * o.speed + 2 * 5 * Math.max(0, gap - 7.5))); }
     const e = vt - v; c.ctl.throttle = e > -.2 ? clamp(.2 + e * .35, 0, r > G.lim1 ? .9 : .6) : 0; c.ctl.brake = e < -.4 || vt === 0 ? clamp(-e * .22 + (vt === 0 ? .2 : 0), 0, 1) : 0; c.ctl.boost = false;
-    c.stuck = 0; slip = null; off = clamp(c.d, -5, 5.4) - T.lineAt(c.s); want = off;
+    c.stuck = 0; slip = null; off = T.pd(clamp(T.pd(c.d), -5, 5.4)) - T.lineAt(c.s); want = off;
   }
   return function drive(c, others, dt) {
     if (c.pit?.on) return pitDrive(c, others);

@@ -62,36 +62,42 @@ export function makeTrack(id = 'hanoi') {
   const near = (x, y) => { let k = 0, e = 1e9; for (let i = 0; i < n; i++) { const d = (X[i] - x) ** 2 + (Y[i] - y) ** 2; if (d < e) { e = d; k = i; } } return k; };
   const si = hanoi ? near(158, -344) : near(...V.line);
   T.startS = si * ds;
+  // a circuit that crosses itself: the later pass goes over the earlier one on a bridge. H is the height of the road
+  const H = T.H = new Float64Array(n); T.over = 0; if (V.over) { let e = 1e9, a = 0; for (let i = 0; i < n; i++) for (let j = i + 200; j < n - 200 + i; j += 1) { if (j >= n) break; const d = (X[i] - X[j]) ** 2 + (Y[i] - Y[j]) ** 2; if (d < e) { e = d; a = j; T.under = i; } } const { h, up, flat } = V.over; T.over = a; for (let i = 0; i < n; i++) { const d = Math.max(0, Math.abs(mod(i - a + n / 2, n) - n / 2) * ds - flat), k = Math.max(0, 1 - d / up); H[i] = h * k * k * (3 - 2 * k); } }
+  T.hAt = s => { if (!T.over) return 0; const f = mod(s, length) / ds, i = Math.floor(f) % n; return H[i] + (H[(i + 1) % n] - H[i]) * (f - Math.floor(f)); };
+  // two cars on different levels never touch
+  T.apart = (a, b) => T.over > 0 && Math.abs(H[a] - H[b]) > 3;
   // walls: close on the avenues, further back in the purpose-built part. wall[0] is the left side.
   T.street = new Uint8Array(n).fill(V.street ? 1 : 0); if (hanoi) { const s0 = near(452, -20), s1 = near(428, 151); for (let i = s0; i !== s1; i = (i + 1) % n) T.street[i] = 1; }
-  const pit = T.pit = { ...V.pit }, [tight, open] = V.gap || [9.4, 14]; T.rel = s => mod(s - T.startS + length / 2, length) - length / 2;
+  const pit = T.pit = { side: 1, ...V.pit }, g = pit.side, [tight, open] = V.gap || [9.4, 14]; T.rel = s => mod(s - T.startS + length / 2, length) - length / 2;
   const pit0 = hanoi ? near(-60, -506) : si + Math.round((pit.r0 + 45) / ds), pit1 = hanoi ? near(300, -236) : si + Math.round((pit.r1 - 50) / ds); T.wall = [1, -1].map(q => {
     const w = new Float64Array(n);
     for (let i = 0; i < n; i++) {
-      let v = T.street[i] ? tight : 14; const bend = Math.abs(K[i]); if (T.street[i] && bend > .008 && K[i] * q < 0) v = open; if (i > pit0 && i < pit1) v = q > 0 ? 9.6 : 11;
+      let v = T.street[i] ? tight : 14; const bend = Math.abs(K[i]); if ((T.street[i] || V.gap && !hanoi) && bend > .008 && K[i] * q < 0) v = open; if (i > pit0 && i < pit1) v = q === g ? 9.6 : 11;
       for (let j = -8; j <= 8; j++) { const k = K[mod(i + j, n)] * q; if (k > 0) v = Math.min(v, .74 / k); }
-      for (let j = 0; j < n; j += 3) { const a = Math.abs(mod(j - i + n / 2, n) - n / 2); if (a < 45) continue; const dx = X[j] - X[i], dy = Y[j] - Y[i], l = -dx * TY[i] + dy * TX[i]; if (l * q > 0) v = Math.min(v, Math.hypot(dx, dy) / 2 - 1.4); }
+      for (let j = 0; j < n; j += 3) { const a = Math.abs(mod(j - i + n / 2, n) - n / 2); if (a < 45 || T.over && Math.abs(H[i] - H[j]) > 4.4) continue; const dx = X[j] - X[i], dy = Y[j] - Y[i], l = -dx * TY[i] + dy * TX[i]; if (l * q > 0) v = Math.min(v, Math.hypot(dx, dy) / 2 - 1.4); }
       w[i] = Math.max(8.7, v);
     }
     let u = w.map((_, i) => { let m = 99; for (let j = -7; j <= 7; j++) m = Math.min(m, w[mod(i + j, n)]); return m; });
     for (let p = 0; p < 30; p++) u = u.map((v, i) => (u[mod(i - 1, n)] + 2 * v + u[(i + 1) % n]) / 4); return u;
   });
-  // Pit lane, left of the start straight. Metres after the start line; d is the distance left of the centre line.
+  // Pit lane, on side g of the start straight (1 left, -1 right). Metres after the start line; distances from the centre line are towards that side.
+  T.pd = d => d * g;
   // r0..a: way in, a..b: behind the pit wall, b..r1: way out. Speed limit from lim0 to lim1.
   pit.boxAt = k => pit.mid + (2 * k - 10) * pit.bay;
   const sm = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
   pit.path = r => r < 0 ? 5.2 + (pit.lane - 5.2) * sm(pit.r0 + 2, pit.a - 3, r) : pit.lane - (pit.lane - 5.6) * sm(pit.b - 7, pit.r1 - 2, r);
-  T.zone = new Uint8Array(n); T.out = Float64Array.from(T.wall[0]); // zone 1: open to the pit lane, 2: beside the pit wall
+  T.zone = new Uint8Array(n); T.out = Float64Array.from(T.wall[g > 0 ? 0 : 1]); // zone 1: open to the pit lane, 2: beside the pit wall
   for (let i = 0; i < n; i++) { const r = T.rel(i * ds); if (r < pit.r0 || r > pit.r1) continue; T.zone[i] = r >= pit.a && r <= pit.b ? 2 : 1; T.out[i] = r < 0 ? 13.9 + 3.1 * sm(pit.r0, pit.a - 15, r) + 6.7 * sm(pit.a + 10, pit.a + 38, r) : 14 + 3 * (1 - sm(pit.b, pit.r1 - 2, r)) + 6.7 * (1 - sm(pit.b - 28, pit.b - 4, r)); }
   T.outAt = s => T.out[Math.floor(mod(s, length) / ds) % n];
-  T.side = (i, q) => q > 0 && T.zone[i] === 1 ? T.out : T.wall[q > 0 ? 0 : 1]; // the wall you see: beside the way in and out it is the pit lane's outer one
+  T.side = (i, q) => q === g && T.zone[i] === 1 ? T.out : T.wall[q > 0 ? 0 : 1]; // the wall you see: beside the way in and out it is the pit lane's outer one
   T.edge = (s, q) => { const f = mod(s, length) / ds, i = Math.floor(f) % n, w = T.side(i, q); return w[i] + (w[(i + 1) % n] - w[i]) * (f - Math.floor(f)); };
   // kerbs only where the road bends
   T.kerb = Float64Array.from({ length: n }, (_, i) => { let k = 0; for (let j = -10; j <= 10; j++) k = Math.max(k, Math.abs(K[mod(i + j, n)])); return Math.max(0, Math.min(1, (k - .004) / .003)); });
   T.at = (s, d = 0) => {
     const f = mod(s, length) / ds, i = Math.floor(f) % n, j = (i + 1) % n, t = f - Math.floor(f);
     const tx = TX[i] + (TX[j] - TX[i]) * t, ty = TY[i] + (TY[j] - TY[i]) * t;
-    return { x: X[i] + (X[j] - X[i]) * t - ty * d, y: Y[i] + (Y[j] - Y[i]) * t + tx * d, tx, ty, h: Math.atan2(ty, tx) };
+    return { z: H[i] + (H[j] - H[i]) * t, x: X[i] + (X[j] - X[i]) * t - ty * d, y: Y[i] + (Y[j] - Y[i]) * t + tx * d, tx, ty, h: Math.atan2(ty, tx) };
   };
   T.project = (x, y, hint = -1) => {
     let bi = 0, bd = 1e18;

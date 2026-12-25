@@ -43,20 +43,20 @@ export function makeRace(T, { cars, laps, free, quali = null, damage = 0, safety
     if (!c.human && !c.done && !free && !p.on) { if (r > -900 && r < -700 && c.dist > 0 && !p.seen) { p.seen = true; const a = R.advise(c); p.want = a.stop === 0 || needsWork(c) || (R.neutral?.kind === 'sc' && a.stop != null && Math.random() < .75); if (p.want) p.to = a.to; } else if (needsWork(c) && !p.want && c.dist > 0 && c.dist < (laps - .3) * T.length) { p.want = true; p.to = null; } if (r > 0) p.seen = false; }
     if (!p.on && !c.done) {
       // a fast approach has to brake for the lane before the way in even begins
-      const v0 = 21.7 ** 2 + 16 * T.grip * c.tg * (T.pit.lim0 - 4 - T.pit.r0), into = p.want && r > T.pit.r0 - Math.max(0, c.speed ** 2 - v0) / (16 * T.grip * c.tg) - 10 && !tooLate(c, r) && c.u > 3, there = z === 2 && c.d > 10.1;
+      const v0 = 21.7 ** 2 + 16 * T.grip * c.tg * (T.pit.lim0 - 4 - T.pit.r0), into = p.want && r > T.pit.r0 - Math.max(0, c.speed ** 2 - v0) / (16 * T.grip * c.tg) - 10 && !tooLate(c, r) && c.u > 3, there = z === 2 && T.pd(c.d) > 10.1;
       if (into || there) { Object.assign(p, { on: true, served: false, t0: R.t, fined: false }); if (c.human) { p.auto = p.want; p.to = R.nextFor(c); } else p.to ??= R.nextFor(c); R.events.push({ k: 'pitin', c }); }
     }
     // slid past the way in and now beside the pit wall on the track: give the wheel back and keep the call for the next lap
-    if (p.on && !p.served && z === 2 && c.d < 9.9) { Object.assign(p, { on: false, want: true, slow: 0 }); R.events.push({ k: 'pitmiss', c }); }
-    c.limit = p.on && r > T.pit.lim0 && r < T.pit.lim1 && c.d > 9 ? T.pit.speed : 0;
+    if (p.on && !p.served && z === 2 && T.pd(c.d) < 9.9) { Object.assign(p, { on: false, want: true, slow: 0 }); R.events.push({ k: 'pitmiss', c }); }
+    c.limit = p.on && r > T.pit.lim0 && r < T.pit.lim1 && T.pd(c.d) > 9 ? T.pit.speed : 0;
     if (!p.on) return;
     if (c.limit && c.human && !p.auto && !p.fined && c.speed > T.pit.speed + 1.6 && r < T.pit.lim0 + 12) { p.fined = true; c.pen += 5; R.events.push({ k: 'pen', c, t: 5, why: 'Speeding in the pit lane' }); }
-    const queue = !p.served && R.queue(c); if (!p.served && !queue && c.speed < 1 && Math.abs(r - b) < (auto ? 7 : 2.6) && Math.abs(c.d - T.pit.box) < (auto ? 3.5 : 1.9)) { p.served = true; c.svc = { from: c.tyre.k, t: 0, a: 0, work: repair(c), dur: 2.1 + Math.random() * .9 + (Math.random() < .07 ? 1.6 : 0), k: 0 }; R.events.push({ k: 'box', c }); }
+    const queue = !p.served && R.queue(c); if (!p.served && !queue && c.speed < 1 && Math.abs(r - b) < (auto ? 7 : 2.6) && Math.abs(T.pd(c.d) - T.pit.box) < (auto ? 3.5 : 1.9)) { p.served = true; c.svc = { from: c.tyre.k, t: 0, a: 0, work: repair(c), dur: 2.1 + Math.random() * .9 + (Math.random() < .07 ? 1.6 : 0), k: 0 }; R.events.push({ k: 'box', c }); }
     // spun on the way in or out and facing a wall: put it back in the lane, once there is room
-    if (auto && !c.svc && !queue) { p.jam = c.speed < 1 && Math.abs(r - b) > 7 ? (p.jam || 0) + dt : 0; if (p.jam > 2.5 && c.rivals.every(o => o.gone || Math.abs(T.rel(o.s) - r) > 9)) { P.placeCar(c, T, c.s, T.pit.path(r), 0); c.ps = c.s; c.wrong = 0; p.jam = 0; } }
+    if (auto && !c.svc && !queue) { p.jam = c.speed < 1 && Math.abs(r - b) > 7 ? (p.jam || 0) + dt : 0; if (p.jam > 2.5 && c.rivals.every(o => o.gone || Math.abs(T.rel(o.s) - r) > 9)) { P.placeCar(c, T, c.s, T.pd(T.pit.path(r)), 0); c.ps = c.s; c.wrong = 0; p.jam = 0; } }
     // knocked past the box: drive on and try again next lap
     if (auto && !p.served && z === 2) { p.slow = c.speed < 1 && !queue ? (p.slow || 0) + dt : 0; if (p.slow > 3) p.served = p.missed = true; }
-    if (r > T.pit.r1 - 4 || (r > T.pit.b && c.d < 7) || (!z && (r > 0 || r < T.pit.r0 - 320))) { R.events.push({ k: 'pitout', c, stop: p.served && !p.missed }); Object.assign(p, { on: false, want: !!p.missed, to: p.missed ? p.to : null, missed: false, slow: 0, jam: 0 }); }
+    if (r > T.pit.r1 - 4 || (r > T.pit.b && T.pd(c.d) < 7) || (!z && (r > 0 || r < T.pit.r0 - 450))) { R.events.push({ k: 'pitout', c, stop: p.served && !p.missed }); Object.assign(p, { on: false, want: !!p.missed, to: p.missed ? p.to : null, missed: false, slow: 0, jam: 0 }); }
   }
   // a new nose takes about eight seconds, a rear wing longer; the wheels wait for them
   const repair = c => !c.dmg ? 0 : (c.dmg.wing[0] + c.dmg.wing[1] > .12 ? 6.5 + Math.random() * 2 : 0) + (c.dmg.rear > .3 ? 9 + Math.random() * 3 : 0);
@@ -73,7 +73,7 @@ export function makeRace(T, { cars, laps, free, quali = null, damage = 0, safety
   function service(c, dt) {
     const s = c.svc, half = s.dur * .5; s.t += dt; s.a = s.t < half ? s.t : Math.max(half, s.t - s.work); Object.assign(c, { vx: 0, vy: 0, r: 0, speed: 0, u: 0, v: 0, ax: 0, ay: 0, gear: 1, throttle: 0, brake: 1, rpm: c.rpm + (5200 - c.rpm) * Math.min(1, dt * 4), w: [0, 0, 0, 0] });
     if (!s.k && s.a > half) { s.k = 1; setTyre(c, c.pit.to, .72); c.stops++; if (c.dmg) { c.dmg.flat.fill(0); if (s.work) { c.dmg.wing.fill(0); if (c.dmg.rear > .3) c.dmg.rear = 0; } c.dmg.sus = c.dmg.sus.map(v => v * .5); } }
-    if (s.a < s.dur) return; const r = T.rel(c.s); if (s.t < s.dur + s.work + 6 && c.rivals.some(o => { const g = T.rel(o.s) - r; const theirs = T.pit.boxAt(o.box) - r; return o.d > 11 && o.d < 17.8 && o.speed > 2 && g > -48 && g < 8 && !(o.pit.on && !o.pit.served && theirs < -2 && g < theirs); })) return;
+    if (s.a < s.dur) return; const r = T.rel(c.s); if (s.t < s.dur + s.work + 6 && c.rivals.some(o => { const g = T.rel(o.s) - r; const theirs = T.pit.boxAt(o.box) - r; return T.pd(o.d) > 11 && T.pd(o.d) < 17.8 && o.speed > 2 && g > -48 && g < 8 && !(o.pit.on && !o.pit.served && theirs < -2 && g < theirs); })) return;
     c.svc = null; R.events.push({ k: 'go4', c, t: s.t });
   }
   // a broken car coasts to the edge of the road and waits for the marshals
@@ -119,11 +119,11 @@ export function makeRace(T, { cars, laps, free, quali = null, damage = 0, safety
     if (fail && fail.c.dist > fail.at) { const { c } = fail; if (c.out || c.done) fail = null; else if (!c.pit.on) { fail = null; R.retire(c, 'Engine'); } }
     if (R.neutral) N.step(dt); if (J && go) { J.note(); J.step(); }
     if (quali && !R.over && R.cars.every(c => c.done || c.out)) { R.over = true; R.events.push({ k: 'over' }); }
-    for (let i = 0; i < R.cars.length; i++) for (let j = i + 1; j < R.cars.length; j++) { const v = P.collide(R.cars[i], R.cars[j]); if (v > .6) { R.cars[i].bump = R.cars[j].bump = R.t; R.events.push({ k: 'hit', c: R.cars[i], o: R.cars[j], p: Math.min(1, v / 8) }); J?.contact(R.cars[i], R.cars[j], v); } }
+    for (let i = 0; i < R.cars.length; i++) for (let j = i + 1; j < R.cars.length; j++) { if (T.apart(R.cars[i].i, R.cars[j].i)) continue; const v = P.collide(R.cars[i], R.cars[j]); if (v > .6) { R.cars[i].bump = R.cars[j].bump = R.t; R.events.push({ k: 'hit', c: R.cars[i], o: R.cars[j], p: Math.min(1, v / 8) }); J?.contact(R.cars[i], R.cars[j], v); } }
   };
   R.order = () => [...R.cars].sort((a, b) => quali ? (a.qbest || 1e6 + a.id) - (b.qbest || 1e6 + b.id) : a.out !== b.out ? a.out - b.out : a.done && b.done ? a.total - b.total : a.done ? -1 : b.done ? 1 : b.dist - a.dist);
   R.gap = (lead, c) => { if (lead.done && c.done) return c.total - lead.total; const k = Math.floor(c.dist / 10); if (k < 1 || lead.marks[k] === undefined) return 0; const f = c.marks[k] ?? R.t; return Math.max(0, f - lead.marks[k]); };
   R.lapOf = c => Math.max(1, Math.min(laps, Math.floor(c.dist / T.length) + 1));
-  R.reset = c => { if (c.out) return; if (free && !quali && c.dmg) c.dmg = newDamage(); if (T.zone[c.i] === 2 && c.d > 10.1) { P.placeCar(c, T, c.s, T.pit.lane, 0); c.ps = c.s; c.wrong = 0; return; } const l = T.lineAt(c.s), close = c.rivals.filter(o => Math.abs(mod(o.s - c.s + T.length / 2, T.length) - T.length / 2) < 13); let d = l, room = -1; for (const z of [l, -4.5, 0, 4.5]) { const r = Math.min(9, ...close.map(o => Math.abs(o.d - z))); if (r > room + .5) { room = r; d = z; } } P.placeCar(c, T, c.s, d, 0); c.ps = c.s; c.wrong = 0; };
+  R.reset = c => { if (c.out) return; if (free && !quali && c.dmg) c.dmg = newDamage(); if (T.zone[c.i] === 2 && T.pd(c.d) > 10.1) { P.placeCar(c, T, c.s, T.pd(T.pit.lane), 0); c.ps = c.s; c.wrong = 0; return; } const l = T.lineAt(c.s), close = c.rivals.filter(o => Math.abs(mod(o.s - c.s + T.length / 2, T.length) - T.length / 2) < 13); let d = l, room = -1; for (const z of [l, -4.5, 0, 4.5]) { const r = Math.min(9, ...close.map(o => Math.abs(o.d - z))); if (r > room + .5) { room = r; d = z; } } P.placeCar(c, T, c.s, d, 0); c.ps = c.s; c.wrong = 0; };
   return R;
 }

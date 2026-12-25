@@ -7,7 +7,7 @@ const LOOK = 3.5, HZ = 24; // seconds a crash is watched before it is judged; no
 export function makeStewards(T, R, { quali = false } = {}) {
   const L = T.length, log = new Map(), open = []; let tick = 0, prof = null; const S = { open, cases: [] };
   const gap = (a, b) => mod(a.s - b.s + L / 2, L) - L / 2, head = c => wrap(c.h - Math.atan2(T.TY[c.i], T.TX[c.i]));
-  const judged = c => !c.out && !c.gone && !c.done && !c.pit.on && !c.svc && !(T.zone[c.i] && c.d > 9.5);
+  const judged = c => !c.out && !c.gone && !c.done && !c.pit.on && !c.svc && !(T.zone[c.i] && T.pd(c.d) > 9.5);
   const hurtOf = c => !c.dmg ? 0 : c.dmg.wing[0] + c.dmg.wing[1] + c.dmg.rear + c.dmg.floor + c.dmg.sus.reduce((a, v) => a + v, 0) + 2 * c.dmg.flat.reduce((a, v) => a + v, 0);
   const speedAt = s => { prof ||= T.speedProfile(.8 * T.grip); let v = 99; for (let d = 0; d < 110; d += 10) v = Math.min(v, prof[Math.floor(mod(s + d, L) / T.ds) % T.n] + d * .16); return v; };
   // notes: place across the road, from its middle (d) and from the racing line (x). Only what is a move by both counts,

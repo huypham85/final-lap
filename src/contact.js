@@ -27,12 +27,12 @@ const bounce = vn => clamp(.32 - .03 * vn, .04, .32);
 
 const EDGE = [[2.7, .96, 'wing', 0], [2.7, -.96, 'wing', 1], [2.26, .97, 'wheel', 0], [2.26, -.97, 'wheel', 1], [1.58, .97, 'wheel', 0], [1.58, -.97, 'wheel', 1], [-1.34, 1, 'wheel', 2], [-1.34, -1, 'wheel', 3], [-2.02, 1, 'wheel', 2], [-2.02, -1, 'wheel', 3], [-2.7, .5, 'rear', 0], [-2.7, -.5, 'rear', 0]];
 export function hitWall(c, T, nx, ny) {
-  if (Math.abs(c.d) < 5.6) return; const S = SPEC, zone = T.zone[c.i], lane = zone === 2 && c.d > 10.1, tx0 = T.TX[c.i], ty0 = T.TY[c.i], r0 = zone === 1 ? T.rel(c.s) : 0, cs = Math.cos(c.h), sn = Math.sin(c.h);
+  if (Math.abs(c.d) < 5.6) return; const S = SPEC, zone = T.zone[c.i], g = T.pit.side, lane = zone === 2 && c.d * g > 10.1, tx0 = T.TX[c.i], ty0 = T.TY[c.i], r0 = zone === 1 ? T.rel(c.s) : 0, cs = Math.cos(c.h), sn = Math.sin(c.h);
   for (const [ex, ey, part, i] of EDGE) {
     if (part === 'wing' && c.dmg && c.dmg.wing[i] >= .85) continue; const ox = ex * cs - ey * sn, oy = ex * sn + ey * cs;
-    const d = (c.x + ox - T.X[c.i]) * nx + (c.y + oy - T.Y[c.i]) * ny, side = d > 0 ? 0 : 1; let sg = -Math.sign(d), Nx = nx * sg, Ny = ny * sg, pen = Math.abs(d) - (side === 0 && (zone === 1 || lane) ? T.out[c.i] : T.wall[side][c.i]);
-    if (lane && T.pit.wall - d > 0) { pen = T.pit.wall - d; Nx = nx; Ny = ny; } // the pit wall, from the lane side
-    else if (zone === 1 && r0 < 0 && d > 9.6 && d < T.pit.wall) { const over = r0 + ox * tx0 + oy * ty0 - T.pit.a; if (over > 0) { pen = over; Nx = -tx0; Ny = -ty0; } } // its nose
+    const d = (c.x + ox - T.X[c.i]) * nx + (c.y + oy - T.Y[c.i]) * ny, side = d > 0 ? 0 : 1; let sg = -Math.sign(d), Nx = nx * sg, Ny = ny * sg, pen = Math.abs(d) - (d * g > 0 && (zone === 1 || lane) ? T.out[c.i] : T.wall[side][c.i]);
+    if (lane && T.pit.wall - d * g > 0) { pen = T.pit.wall - d * g; Nx = nx * g; Ny = ny * g; } // the pit wall, from the lane side
+    else if (zone === 1 && r0 < 0 && d * g > 9.6 && d * g < T.pit.wall) { const over = r0 + ox * tx0 + oy * ty0 - T.pit.a; if (over > 0) { pen = over; Nx = -tx0; Ny = -ty0; } } // its nose
     if (pen <= 0) continue; c.x += Nx * pen; c.y += Ny * pen;
     const vx = c.vx - c.r * oy, vy = c.vy + c.r * ox, vn = vx * Nx + vy * Ny; if (vn >= 0) continue;
     const rn = ox * Ny - oy * Nx, j = -(1 + bounce(-vn)) * vn / (1 / S.m + rn * rn / S.Iz), tx = -Ny, ty = Nx, vt = vx * tx + vy * ty, rt = ox * ty - oy * tx, mu = part === 'wheel' ? .3 : .2;
