@@ -106,6 +106,8 @@ export function makeTrack(id = 'hanoi') {
     const dx = x - X[bi], dy = y - Y[bi];
     return { i: bi, s: mod(bi * ds + dx * TX[bi] + dy * TY[bi], length), d: -dx * TY[bi] + dy * TX[bi] };
   };
+  // grandstands; side 0 means the outside of the bend they look at
+  T.stands = (V.stands || []).map(([a, len, q]) => { let k = 0; for (let j = 0; j < len; j += 4) k += K[Math.floor(mod(T.startS + a + j, length) / ds) % n]; return [a, len, q || (k > 0 ? -1 : 1)]; });
   // standing water: [distance after start line, length, lateral centre, width]
   T.puddles = (V.puddles || Array.from({ length: 10 }, (_, i) => [140 + (i + (i * 7 % 5) * .09) * length / 10.6, 50 + i * 13 % 25, i % 2 ? 3.9 : -3.9, 3.1])).map(([s, l, d, w]) => ({ s: mod(s + T.startS, length), l, d, w }));
   T.water = (s, d) => {

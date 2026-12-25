@@ -1,6 +1,6 @@
 // Scanned surfaces and trees, CC0 from Poly Haven (sources: src/tex/SOURCES.md).
 import * as THREE from 'three'; import { DAY, S, SKY, skyU } from './day.js';
-import roadUrl from '../tex/road.webp'; import grassUrl from '../tex/grass.webp'; import concUrl from '../tex/concrete.webp'; import treeUrl from '../tex/trees.webp'; import treeNUrl from '../tex/trees-n.webp'; import palmUrl from '../tex/palms.webp'; import palmNUrl from '../tex/palms-n.webp'; import skyUrl from '../tex/sky.webp';
+import roadUrl from '../tex/road.webp'; import grassUrl from '../tex/grass.webp'; import concUrl from '../tex/concrete.webp'; import treeUrl from '../tex/trees.webp'; import treeNUrl from '../tex/trees-n.webp'; import palmUrl from '../tex/palms.webp'; import palmNUrl from '../tex/palms-n.webp'; import firUrl from '../tex/firs.webp'; import firNUrl from '../tex/firs-n.webp'; import skyUrl from '../tex/sky.webp';
 
 const all = [], load = (url, o = {}) => { if (typeof document === 'undefined') return new THREE.Texture(); let done; all.push(new Promise(f => { done = f; })); const t = new THREE.TextureLoader().load(url, done, undefined, done); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return Object.assign(t, o); };
 export const SCAN = { road: load(roadUrl), grass: load(grassUrl), concrete: load(concUrl), sky: load(skyUrl, { wrapT: THREE.ClampToEdgeWrapping, generateMipmaps: false, minFilter: THREE.LinearFilter, anisotropy: 1 }) }; // road: tone, normal x, normal y
@@ -10,19 +10,19 @@ export const scansReady = Promise.all(all);
 // Rows of the sheet: a flame tree and a fig, or two date palms. size is the width of the square card in metres.
 const VIEWS = 8;
 export function makeTrees(list, lamps, palms) {
-  const col = load(palms ? palmUrl : treeUrl, { wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping }), nor = load(palms ? palmNUrl : treeNUrl, { wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping });
-  const g = new THREE.InstancedBufferGeometry(), n = list.length, A = new Float32Array(n * 4), B = new Float32Array(n * 4), C = new Float32Array(n * 3);
+  const col = load(palms === 'fir' ? firUrl : palms ? palmUrl : treeUrl, { wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping }), nor = load(palms === 'fir' ? firNUrl : palms ? palmNUrl : treeNUrl, { wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping });
+  const g = new THREE.InstancedBufferGeometry(), n = list.length, A = new Float32Array(n * 4), B = new Float32Array(n * 4), C = new Float32Array(n * 4);
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = n;
-  list.forEach((t, i) => { let b = null, bd = 1e9; for (const l of lamps) { const d = (l.x - t.x) ** 2 + (l.z + t.y) ** 2; if (d < bd) { bd = d; b = l; } } A.set([t.x, -t.y, t.size, t.yaw], i * 4); B.set([b.x, b.z, t.kind, t.yaw * 3.7], i * 4); C.set(t.tint, i * 3); });
-  g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(B, 4)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(C, 3));
+  list.forEach((t, i) => { let b = null, bd = 1e9; for (const l of lamps) { const d = (l.x - t.x) ** 2 + (l.z + t.y) ** 2; if (d < bd) { bd = d; b = l; } } A.set([t.x, -t.y, t.size, t.yaw], i * 4); B.set([b.x, b.z, t.kind, t.yaw * 3.7], i * 4); C.set([...t.tint, t.y0 || 0], i * 4); });
+  g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(B, 4)); g.setAttribute('iC', new THREE.InstancedBufferAttribute(C, 4));
   const u = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), map: { value: col }, nm: { value: nor }, t: { value: 0 }, wet: { value: 1 } }; Object.assign(u, skyU);
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, fog: true, side: THREE.DoubleSide, alphaToCoverage: true,
-    vertexShader: `attribute vec4 iA,iB;attribute vec3 iC;uniform float t;varying vec2 q;varying vec3 wp,R,D,tint,lp;varying float v0,f,kind;
+    vertexShader: `attribute vec4 iA,iB,iC;uniform float t;varying vec2 q;varying vec3 wp,R,D,tint,lp;varying float v0,f,kind;
     #include <fog_pars_vertex>
-    void main(){vec3 b=vec3(iA.x,-.12,iA.y);vec2 d=normalize(cameraPosition.xz-b.xz);R=vec3(d.y,0.,-d.x);D=vec3(d.x,0.,d.y);
-      float a=mod(atan(d.x,d.y)-iA.w,6.28318)/6.28318*${VIEWS}.;v0=floor(a);f=a-v0;q=vec2(position.x*.5+.5,position.y);kind=iB.z;tint=iC;lp=vec3(iB.x,13.,iB.y);
+    void main(){vec3 b=vec3(iA.x,iC.w-.12,iA.y);vec2 d=normalize(cameraPosition.xz-b.xz);R=vec3(d.y,0.,-d.x);D=vec3(d.x,0.,d.y);
+      float a=mod(atan(d.x,d.y)-iA.w,6.28318)/6.28318*${VIEWS}.;v0=floor(a);f=a-v0;q=vec2(position.x*.5+.5,position.y);kind=iB.z;tint=iC.rgb;lp=vec3(iB.x,13.,iB.y);
       float sway=(sin(t*.9+iB.w)*.6+sin(t*2.3+iB.w*2.)*.4)*.012*q.y*q.y*iA.z;
-      wp=b+R*(position.x*iA.z*.5+sway)+vec3(0.,position.y*iA.z,0.);vec4 mvPosition=viewMatrix*modelMatrix*vec4(wp,1.);gl_Position=projectionMatrix*mvPosition;if(distance(cameraPosition.xz,b.xz)>(modelMatrix[1][1]<0.?140.:620.))gl_Position=vec4(2.,2.,2.,1.);
+      wp=b+R*(position.x*iA.z*.5+sway)+vec3(0.,position.y*iA.z,0.);vec4 mvPosition=viewMatrix*modelMatrix*vec4(wp,1.);gl_Position=projectionMatrix*mvPosition;if(distance(cameraPosition.xz,b.xz)>(modelMatrix[1][1]<0.?140.:iC.w>1.?1500.:620.))gl_Position=vec4(2.,2.,2.,1.);
       #include <fog_vertex>
     }`,
     fragmentShader: `${SKY}uniform sampler2D map,nm;uniform float wet;varying vec2 q;varying vec3 wp,R,D,tint,lp;varying float v0,f,kind;
@@ -43,7 +43,7 @@ export function makeTrees(list, lamps, palms) {
     }` })); m.frustumCulled = false; m.userData.u = u;
   // by day each tree lays the shape the sun sees along the ground
   const h = Math.hypot(S.x, S.z), sh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -8, uniforms: { map: u.map, fogDensity: u.fogDensity, ...skyU },
-    vertexShader: `attribute vec4 iA,iB;varying vec2 q;varying float v0,kind,dz;void main(){vec3 a=vec3(${(-S.x / h).toFixed(4)},0.,${(-S.z / h).toFixed(4)}),r=vec3(a.z,0.,-a.x);v0=floor(mod(atan(-a.x,-a.z)-iA.w,6.28318)/6.28318*${VIEWS}.+.5);kind=iB.z;q=vec2(position.x*.5+.5,position.y);vec3 p=vec3(iA.x,.03,iA.y)+r*position.x*iA.z*.5+a*position.y*iA.z*${(h / S.y).toFixed(4)};vec4 m=viewMatrix*vec4(p,1.);dz=-m.z;gl_Position=distance(cameraPosition.xz,iA.xy)>420.?vec4(2.,2.,2.,1.):projectionMatrix*m;}`,
+    vertexShader: `attribute vec4 iA,iB,iC;varying vec2 q;varying float v0,kind,dz;void main(){vec3 a=vec3(${(-S.x / h).toFixed(4)},0.,${(-S.z / h).toFixed(4)}),r=vec3(a.z,0.,-a.x);v0=floor(mod(atan(-a.x,-a.z)-iA.w,6.28318)/6.28318*${VIEWS}.+.5);kind=iB.z;q=vec2(position.x*.5+.5,position.y);vec3 p=vec3(iA.x,.03,iA.y)+r*position.x*iA.z*.5+a*position.y*iA.z*${(h / S.y).toFixed(4)};vec4 m=viewMatrix*vec4(p,1.);dz=-m.z;gl_Position=iC.w>.3||distance(cameraPosition.xz,iA.xy)>420.?vec4(2.,2.,2.,1.):projectionMatrix*m;}`,
     fragmentShader: `uniform sampler2D map;uniform float uSun;varying vec2 q;varying float v0,kind,dz;void main(){vec2 p=clamp(q,.004,.996);float a=texture2D(map,vec2((mod(v0,${VIEWS}.)+p.x)/${VIEWS}.,(p.y+1.-kind)*.5),1.).a;gl_FragColor=vec4(.01,.015,.03,smoothstep(.15,.7,a)*.56*uSun*smoothstep(420.,200.,dz));}` })); sh.frustumCulled = false; sh.visible = false; sh.renderOrder = 1; m.userData.shade = sh; return m;
 }
 

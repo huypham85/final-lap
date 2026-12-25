@@ -1,13 +1,5 @@
-import { lapLoss } from './contact.js'; import { COMP } from './tyres.js'; import { LEVELS, WEATHER } from './race.js'; import { canBrake, keyName } from './input.js'; import { CIRCUITS } from './circuits.js'; import { outline } from './track.js'; import { COLOURS, DESIGNS, VISORS } from './render/helmet.js';
+import { lapLoss } from './contact.js'; import { COMP } from './tyres.js'; import { LEVELS, WEATHER } from './race.js'; import { canBrake, keyName } from './input.js'; import { CIRCUITS } from './circuits.js'; import { outline } from './track.js'; import { FLAG } from './flags.js'; import { COLOURS, DESIGNS, VISORS } from './render/helmet.js';
 const $ = id => document.getElementById(id);
-// flags drawn here, since Windows has no flag emoji
-const star = (x, y, r, a = -90) => 'M' + Array.from({ length: 5 }, (_, i) => { const t = (a + i * 144) * Math.PI / 180; return (x + r * Math.cos(t)).toFixed(2) + ' ' + (y + r * Math.sin(t)).toFixed(2); }).join('L') + 'Z';
-const FLAG = {
-  vn: `<path fill="#da251d" d="M0 0h30v20H0z"/><path fill="#ff0" d="${star(15, 10.4, 6)}"/>`,
-  sg: `<path fill="#fff" d="M0 0h30v20H0z"/><path fill="#ef3340" d="M0 0h30v10H0z"/><path fill="#fff" d="M7 1.4a3.7 3.7 0 1 0 0 7.2a4.4 4.4 0 0 1 0-7.2z"/><path fill="#fff" d="${[0, 1, 2, 3, 4].map(i => { const t = (i * 72 - 90) * Math.PI / 180; return star(9.4 + 1.9 * Math.cos(t), 5 + 1.9 * Math.sin(t), .85); }).join('')}"/>`,
-  us: `<path fill="#fff" d="M0 0h30v20H0z"/><path fill="#b22234" d="${[0, 2, 4, 6, 8, 10, 12].map(i => `M0 ${(i * 20 / 13).toFixed(2)}h30v1.54H0z`).join('')}"/><path fill="#3c3b6e" d="M0 0h13v10.77H0z"/><path fill="#fff" d="${[0, 1, 2, 3, 4].flatMap(j => [0, 1, 2, 3, 4, 5].map(i => star(1.5 + i * 2, 1.4 + j * 2, .62))).join('')}"/>`,
-  ae: '<path fill="#fff" d="M0 0h30v20H0z"/><path fill="#00732f" d="M0 0h30v6.67H0z"/><path d="M0 13.33h30V20H0z"/><path fill="#f00" d="M0 0h8v20H0z"/>',
-};
 const flag = c => `<svg class="flag" viewBox="0 0 30 20" aria-hidden="true">${FLAG[c]}</svg>`;
 function drawTrack(id) {
   const { pts: P, start } = outline(id), n = P.length, xs = P.map(p => p[0]), ys = P.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), k = Math.min(184 / (x1 - x0), 114 / (y1 - y0)), ox = 100 - (x0 + x1) / 2 * k, oy = 65 + (y0 + y1) / 2 * k, at = p => `${(ox + p[0] * k).toFixed(1)} ${(oy - p[1] * k).toFixed(1)}`;
