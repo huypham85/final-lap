@@ -1,6 +1,6 @@
 // Advertising bridges over the longest straights, all of them for Doz.
 import * as THREE from 'three'; import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'; import { dozLogo } from './tex.js';
-const LOOK = [['#1 Medication Tracker', '#0a7868', '#ffffff'], ['getdoz.app', '#eef5f3', '#0b3b36'], ['Doz: Pill Reminder & Tracker', '#0b2f2c', '#ffffff']], FONT = '"Titillium Web", sans-serif', MAX = 3;
+const LOOK = [['#1 Medication Tracker', '#0a7868', '#ffffff'], ['getdoz.app', '#0fa38c', '#ffffff'], ['Doz: Pill Reminder & Tracker', '#0b2f2c', '#ffffff']], FONT = '"Titillium Web", sans-serif', MAX = 3;
 // where they stand: the middles of the longest straights, clear of the start, the pits, tunnels and crossings
 export function archSpots(T) {
   const { n, ds, length } = T, gap = (a, b) => { const d = Math.abs(a - b) % length; return Math.min(d, length - d); }, ok = i => Math.abs(T.K[i]) < .0025 && !T.zone[i] && !(T.H[i] > 1.2) && gap(i * ds, T.startS) > 230 && (!T.over || gap(i * ds, T.over * ds) > 90 && gap(i * ds, T.under * ds) > 90) && !(T.tunnel && inside(i * ds, T.tunnel, length)), runs = [];

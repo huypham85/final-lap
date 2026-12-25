@@ -1,7 +1,7 @@
 // The champion's cup on its plinth, and the confetti that falls on it.
 import * as THREE from 'three'; import { dozLogo } from './tex.js'; const FONT = '"Titillium Web", sans-serif';
 export function makeTrophy(season = '', day = false) {
-  const G = new THREE.Group(), gold = new THREE.MeshStandardMaterial({ color: 0xffc94a, metalness: 1, roughness: .27, envMapIntensity: day ? 1.5 : 2.6 }), satin = new THREE.MeshStandardMaterial({ color: 0xe0a21e, metalness: 1, roughness: .5, envMapIntensity: day ? 1.3 : 2.2 }), black = new THREE.MeshStandardMaterial({ color: 0x0b0c0e, metalness: .2, roughness: .28 });
+  const G = new THREE.Group(), gold = new THREE.MeshStandardMaterial({ color: 0xffc94a, metalness: 1, roughness: day ? .46 : .24, envMapIntensity: day ? 1.6 : 2.6 }), satin = new THREE.MeshStandardMaterial({ color: 0xe0a21e, metalness: 1, roughness: day ? .62 : .5, envMapIntensity: day ? 1.3 : 2.2 }), black = new THREE.MeshStandardMaterial({ color: 0x0b0c0e, metalness: .2, roughness: .28 });
   const add = (g, m, y = 0) => { const o = new THREE.Mesh(g, m); o.position.y = y; o.castShadow = true; G.add(o); return o; }, V2 = a => a.map(q => new THREE.Vector2(...q)), smooth = a => new THREE.SplineCurve(V2(a)).getPoints(70);
   add(new THREE.BoxGeometry(.46, .78, .46), black, .39); add(new THREE.BoxGeometry(.5, .025, .5), satin, .79);
   const top = .8; add(new THREE.CylinderGeometry(.125, .14, .085, 64), black, top + .0425); add(new THREE.TorusGeometry(.128, .006, 12, 64).rotateX(Math.PI / 2), gold, top + .085);
