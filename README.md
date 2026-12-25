@@ -17,6 +17,7 @@ Hanoi built this circuit for a 2020 Formula 1 race that was cancelled. I'm an F1
 - A season: 6, 10 or all 25 rounds, or your own pick, with points for the first ten as in Formula 1, prize money, a sponsor's target for each race and a cup for the champion. Seven parts of the car can be upgraded, three times each, and the rivals spend their money too. Your progress is saved after every round
 - Qualifying: one session, or Q1, Q2 and Q3 with the slowest cars going out. The result sets the grid, and a lap that breaks track limits is deleted
 - Your own race number and helmet: ten designs in 15 colours, with six visor tints
+- A paint shop: 21 patterns in any colours for each of nine parts of the car, five finishes, and your own rims and tyres
 - Crashes that depend on what touches what. Wings break off, tyres puncture, suspension bends and wheels can climb over each other. A new nose costs about 8 seconds in the pits, and a broken suspension ends your race. Damage can be reduced or switched off
 - A small car on screen shows the state of each tyre, wing, the floor and the suspension, with the time the damage costs per lap. The ranking shows each car's tyre and number of pit stops
 - A safety car when a car stops on track: the field queues up behind it, nobody may pass, a pit stop costs less, and the race restarts at the line. With few laps left it is a virtual safety car instead. Now and then a rival's engine fails

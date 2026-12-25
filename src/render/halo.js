@@ -17,6 +17,7 @@ function build() {
 }
 export function haloSign() {
   shared ??= build(); const m = new THREE.MeshStandardMaterial({ map: shared.t, transparent: true, depthWrite: false, roughness: .55, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-  m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight=min(outgoingLight,vec3(1.1));\n#include <opaque_fragment>'); }; m.customProgramCacheKey = () => 'halo-sign';
+  // dark lettering on a halo that a player painted in a light colour; the logo keeps its own
+  const dark = m.userData.dark = { value: 0 }; m.onBeforeCompile = sh => { sh.uniforms.uDark = dark; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDark;').replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,vec3(.004),uDark*step(.0535,vMapUv.x));').replace('#include <opaque_fragment>', 'outgoingLight=min(outgoingLight,vec3(1.1));\n#include <opaque_fragment>'); }; m.customProgramCacheKey = () => 'halo-sign';
   const k = new THREE.Mesh(shared.g, m); k.name = 'sign'; k.receiveShadow = true; k.renderOrder = 1; return k;
 }
