@@ -1,7 +1,7 @@
 import { scansReady } from './render/scans.js';
 import * as THREE from 'three';
 import { makeTrack, mod } from './track.js'; import { DT } from './physics.js'; import { makeRace, fieldSkills, LEVELS, WEATHER, qualiTime } from './race.js'; import { dropBack } from './stewards.js'; import { makeVisits } from './visits.js'; import { TEAMS } from './teams.js'; import { circuit } from './circuits.js';
-import { needsWork } from './contact.js'; import { COLOURS, DESIGNS, VISORS } from './render/helmet.js'; import { freeWorld, makeWorld, LAMP_GAP } from './render/world.js'; import { makeCarModel, poseCar, fitTyres, warmTyres, setEnv, setLook, wheelScreen, detail } from './render/car.js'; import { makePace, posePace } from './render/safety.js'; import { makeDebris, makeSpray, makeRain, makePost } from './render/fx.js';
+import { SITE, cut, makeReel } from './highlights.js'; import { captions, resultCard } from './card.js'; import { canFilm, makeFilm, save as download } from './film.js'; import { needsWork } from './contact.js'; import { COLOURS, DESIGNS, VISORS } from './render/helmet.js'; import { freeWorld, makeWorld, LAMP_GAP } from './render/world.js'; import { makeCarModel, poseCar, fitTyres, warmTyres, setEnv, setLook, wheelScreen, detail } from './render/car.js'; import { makePace, posePace } from './render/safety.js'; import { makeDebris, makeSpray, makeRain, makePost } from './render/fx.js';
 import { COMP, treadOf, wearGrip, worn } from './tyres.js'; import { canBrake, makeInput } from './input.js'; import { makeAudio } from './audio.js'; import { makeUI, fmt } from './ui.js';
 
 const DEF = { players: 1, team2: 1, dev1: 'kb', split: 'h', cam2: 0, team: 0, rivals: 10, level: 1, laps: 3, weather: 'heavy', time: 'night', tyre: 'auto', wear: 1, limits: 1, steerA: 1, tc: 1, abs: 1, brk: 1.2, bite: 2, brakeKey: 'KeyS', auto: 1, line: 0, sens: 3, rumble: 80, gfx: 'auto', fx: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1, volume: 70, cam: 0, track: 'hanoi', best: {}, quali: 1, damage: 2, safety: 1, stewards: 1, ...Object.fromEntries([1, 2].flatMap(n => [['num' + n, 0], ['hel' + n, 0], ['c1' + n, 0], ['c2' + n, 2], ['c3' + n, 1], ['vis' + n, 0]])) };
@@ -26,7 +26,7 @@ async function boot() {
   let players = [], race = null, state = 'menu', free = false, acc = 0, clock = 0, paused = false, view = null, rep = null, rec = [], lastT = performance.now(), doneT = 0, fade = 1, fadeTo = 0, shotT = 0;
 
   const ui = makeUI(cfg, TEAMS, {
-    race: f => { if (two() && !input.connected) { audio.blip(220, .12); ui.menuNote('Two players need a gamepad. Connect one, press any button on it, then start again.'); } else loadTrack(() => startRace(f)); }, resume: () => { paused = false; ui.pauseNote(''); ui.show('race'); }, restart: () => race.q ? startSeg() : week ? go(week.grid) : startRace(free), quit: () => startMenu(), end: () => endSession(), next: () => nextSeg(),
+    race: f => { if (two() && !input.connected) { audio.blip(220, .12); ui.menuNote('Two players need a gamepad. Connect one, press any button on it, then start again.'); } else loadTrack(() => startRace(f)); }, resume: () => { paused = false; ui.pauseNote(''); ui.show('race'); }, restart: () => race.q ? startSeg() : week ? go(week.grid) : startRace(free), quit: () => startMenu(), end: () => endSession(), next: () => nextSeg(), film: () => watch(), filmBack: () => leaveFilm(), record: () => shootFilm(), card: () => saveCard(),
     change: k => { save(); if (/^(num|hel|c1|c2|c3|vis)[12]$/.test(k)) { looks(); shotT = 0; return; } if (k === 'track') return pickTrack(); if (['team', 'team2', 'players', 'weather', 'rivals'].includes(k) && state === 'menu') startMenu(true); applyCfg(); },
   }, input, audio);
   ui.initMap(T); ui.venue(T.venue, cfg.best);
@@ -57,7 +57,7 @@ async function boot() {
   const rivals = () => two() ? cfg.rivals : Math.max(1, cfg.rivals), others = () => TEAMS.filter((_, i) => i !== cfg.team && !(two() && i === cfg.team2)).slice(0, rivals());
   // menu: the chosen car on pole with the rest of the grid lined up behind it
   function startMenu(keep) {
-    state = 'menu'; week = null; paused = false; rep = null; players = []; input.two = false; document.body.dataset.rep = 0; input.stopRumble();
+    state = 'menu'; week = null; paused = false; rep = null; reel = null; film?.cancel(); film = null; saved = null; players = []; input.two = false; document.body.dataset.rep = 0; input.stopRumble();
     race = makeRace(T, { laps: 9, weather: cfg.weather === 'change' ? 'light' : cfg.weather, cars: [TEAMS[cfg.team], ...(two() ? [TEAMS[cfg.team2]] : []), ...others()].map((team, i) => ({ team, skill: .8, box: TEAMS.indexOf(team), look: i < cfg.players ? i + 1 : 0 })) }); race.cars.forEach(c => { c.prev = c.cur = null; }); setCars(); applyCfg(); if (!keep) { fade = 1; ui.show('menu'); shotT = 0; }
   }
   // a weekend: qualifying in one session or three, then the race on the grid it made
@@ -79,8 +79,8 @@ async function boot() {
   function nextSeg() { if (week.grid) return go(week.grid); week.seg++; startSeg(); if (!players.length) skip = 1; }
   // rivals finish a session nobody is watching at many times the speed
   function hurry() { const t0 = performance.now(); while (!race.over && performance.now() - t0 < 24) for (let i = 0; i < 60 && !race.over; i++) race.step(DT); race.events.length = 0; race.cars.forEach(c => { c.prev = c.cur = null; }); acc = 0; }
-  function go(cars, f, quali) { audio.start(); free = !!f; state = 'race'; paused = false; rep = null; rec = []; doneT = 0; skip = 0; document.body.dataset.rep = 0; race = makeRace(T, { laps: quali ? 99 : cfg.laps, free, quali, damage: cfg.damage, safety: cfg.safety, luck: cfg.safety ? .4 : 0, wear: cfg.wear, limits: cfg.limits, stewards: cfg.stewards, tyre: cfg.tyre, weather: cfg.weather, dir: week?.dir, cars });
-    players = race.cars.filter(c => c.human).sort((a, b) => a.who - b.who).map((car, k) => { const i = car.who - 1; car.who = two() ? i + 1 : 0; return { car, no: i + 1, dev: two() ? (i ? (cfg.dev1 === 'kb' ? 'pad' : 'kb') : cfg.dev1) : '', cam: i ? 'cam2' : 'cam', eye: newEye(), hud: ui.huds[k], told: -9, wrongMsg: 0 }; }); input.two = two(); camS = players[0]?.eye || still; setCars(); applyCfg(); acc = 0; fade = 1; ui.initRace(race, players); ui.pauseNote(''); ui.show('race'); input.poll(.016, 0);
+  function go(cars, f, quali) { audio.start(); free = !!f; state = 'race'; paused = false; rep = null; rec = []; film?.cancel(); film = saved = null; doneT = 0; skip = 0; document.body.dataset.rep = 0; race = makeRace(T, { laps: quali ? 99 : cfg.laps, free, quali, damage: cfg.damage, safety: cfg.safety, luck: cfg.safety ? .4 : 0, wear: cfg.wear, limits: cfg.limits, stewards: cfg.stewards, tyre: cfg.tyre, weather: cfg.weather, dir: week?.dir, cars });
+    players = race.cars.filter(c => c.human).sort((a, b) => a.who - b.who).map((car, k) => { const i = car.who - 1; car.who = two() ? i + 1 : 0; return { car, no: i + 1, dev: two() ? (i ? (cfg.dev1 === 'kb' ? 'pad' : 'kb') : cfg.dev1) : '', cam: i ? 'cam2' : 'cam', eye: newEye(), hud: ui.huds[k], told: -9, wrongMsg: 0 }; }); reel = free ? null : makeReel(race, two()); input.two = two(); camS = players[0]?.eye || still; setCars(); applyCfg(); acc = 0; fade = 1; ui.initRace(race, players); ui.pauseNote(''); ui.show('race'); input.poll(.016, 0);
     if (quali) tell(quali.cut ? `${quali.name}: the last ${quali.cut} go out` : quali.name === 'Q3' ? 'Q3: fight for pole' : 'Qualifying: set your fastest lap', '', 4200); else if (race.rule) tell('Dry race: fit two different tyre compounds', '', 5000); }
   // pit wall radio: one call a lap, when a stop now is the quickest way home
   const padD = p => (p.dev || input.device) === 'pad' ? 'D-pad ↑' : 'F'; function radio(pl) { const c = pl.car, p = c.pit; if (free || c.done || c.out || p.on || p.want || c.lapT.length === pl.told || c.dist < 0) return; const r = T.rel(c.s); if (r > -2600 && r < -500 && Math.floor(clock * 2) !== pl.n) { pl.n = Math.floor(clock * 2); const a = race.advise(c); if (a.stop === 0) { pl.told = c.lapT.length; pl.hud.msg(`Pit this lap for ${COMP[a.to].name}s? Press ${padD(pl)}`, 'call', 5200); audio.blip(620, .12, .07); } } }
@@ -102,9 +102,10 @@ async function boot() {
   surveyPosts();
   function pickPost(s) { const now = sees[Math.floor(mod(s, T.length) / 10) % sees.length], soon = sees[Math.floor(mod(s + 50, T.length) / 10) % sees.length]; let bi = -1, bs = 1e9; now.forEach((d, i) => { if (!d) return; const ahead = mod(posts[i].s - s + T.length / 2, T.length) - T.length / 2, sc = (soon[i] ? 0 : 200) + Math.abs(ahead - 70) + (ahead < -15 ? 120 : 0); if (sc < bs) { bs = sc; bi = i; } }); return bi; }
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  function tvCam(p, o, dt, rich) {
+  function tvCam(p, o, dt, rich, mode) {
     camS.cut -= dt; const seen = camS.tv >= 0 && sees[Math.floor(mod(p.s, T.length) / 10) % sees.length][camS.tv], past = camS.tv >= 0 && mod(p.s - posts[camS.tv].s + T.length / 2, T.length) - T.length / 2 > 45;
     if (camS.tv < 0 || !seen || (past && camS.cut <= 0)) { const n = pickPost(p.s); if (n >= 0 && n !== camS.tv) { camS.tv = n; camS.cut = 1.8; camS.init = false; camS.shot = rich ? (camS.n = (camS.n || 0) + 1) % 4 : 0; } }
+    if (mode === 'heli') camS.shot = 2; if (mode === 'low') camS.shot = 3;
     // frame both cars only while they are close; otherwise stay on the one being followed
     let tx = p.x, ty = p.y, half = 5.4; if (o) { const gap = Math.hypot(o.x - p.x, o.y - p.y), w = .5 * (1 - sm(9, 24, gap)); tx = lerp(p.x, o.x, w); ty = lerp(p.y, o.y, w); half += gap * w; }
     if (camS.shot === 3) { const b = p.h; return { pos: V(p.x + Math.cos(b) * 5.5 - Math.sin(b) * 3.2, .75, -(p.y + Math.sin(b) * 5.5 + Math.cos(b) * 3.2)), look: V(p.x, .55, -p.y), fov: 50, hard: 1 }; }
@@ -119,7 +120,7 @@ async function boot() {
     if (camS.mode !== mode) { camS.mode = mode; camS.init = false; camS.tv = -1; camS.cut = 0; camS.shot = 0; }
     const sh = cfg.fx ? sm(35, 90, p.v) * .004 + p.rough * .035 + (car?.hit || 0) * .05 : 0, r = () => (Math.random() - .5) * sh; let g;
     if (mode === 'menu') g = menuCam(p, dt);
-    else if (mode === 'tv' || mode === 'show') g = tvCam(p, o, dt, mode === 'show');
+    else if (mode === 'tv' || mode === 'show' || mode === 'heli' || mode === 'low') g = tvCam(p, o, dt, mode !== 'tv', mode); else if (mode === 'poster') { const q = p.d > 0 ? -1 : 1, cs = Math.cos(p.h), sn = Math.sin(p.h); g = { pos: V(p.x + cs * 5.9 - sn * 3.5 * q, 1, -(p.y + sn * 5.9 + cs * 3.5 * q)), look: V(p.x + cs * .25, .52, -(p.y + sn * .25)), fov: 44, hard: 1, tv: 1, shift: q > 0 ? .29 : .16 }; }
     // the stop itself: a camera on the pit wall side, across the nose
     else if (mode === 'chase' && p.sv) { const cs = Math.cos(p.h), sn = Math.sin(p.h), a = 5.9 - p.sv * .8, l = -4.7 * T.pit.side; if (!camS.box) camS.init = false; camS.box = true; g = { pos: V(p.x + cs * a - sn * l, 2.05, -(p.y + sn * a + cs * l)), look: V(p.x + cs * .1, .55, -(p.y + sn * .1)), fov: 50, hard: 1, tv: 1 }; }
     else if (mode === 'pod') { camS.g = lerp(camS.init ? camS.g || 0 : 0, cfg.fx && !back ? clamp(-p.ax / 45, -.35, 1) : 0, 1 - Math.exp(-dt * 11)); const h = p.h + (back ? Math.PI : 0), cs = Math.cos(p.h), sn = Math.sin(p.h), f = (back ? -1.0 : -.2) + camS.g * .13; g = { pos: V(p.x + cs * f, 1.2 + p.hv - camS.g * .035, -(p.y + sn * f)), look: V(p.x + Math.cos(h) * 14 + cs * f, back ? .3 : -.9 - camS.g * .75, -(p.y + Math.sin(h) * 14 + sn * f)), fov: 72 + 9 * sm(20, 90, p.v) - 3 * Math.max(0, camS.g), hard: 1, roll: -p.r * .7 }; }
@@ -156,10 +157,10 @@ async function boot() {
 
   const record = () => cfg.best[T.venue.id]?.[race.weather];
   function handle(ev) {
-    for (const e of ev) {
+    for (const e of ev) { if (!rep) reel?.event(e, clock);
       const p = playerOf(e.c), msg = p?.hud.msg, c = p?.car;
       if (e.k === 'light' && state === 'race') audio.blip(420, .16, .1, 'square'); if (e.k === 'go' && state === 'race') { audio.blip(840, .5, .1, 'square'); input.rumble(.7, .7); }
-      if (e.k === 'hit' && (p || playerOf(e.o))) { audio.thud(e.p); buzz(p, 1, 1); if (e.o) buzz(playerOf(e.o), 1, 1); }
+      if (e.k === 'hit' && !rep && (p || playerOf(e.o))) { audio.thud(e.p); buzz(p, 1, 1); if (e.o) buzz(playerOf(e.o), 1, 1); }
       if (e.k === 'crash') { const v = e.c, near = Math.min(...players.map(q => Math.hypot(e.x - q.eye.prev.x, e.y + q.eye.prev.z))), b = [e.x, e.y, v.vx, v.vy, Math.min(1, e.d), v.team.base]; if (near < 260) { junk.burst(...b, W.lampOf(v.s)); audio.crunch(Math.min(1, e.d), near); } if (rec.length) (rec[rec.length - 1].ev ||= []).push([...b, W.lampOf(v.s)]); if (p) damageCall(p, e); }
       if (e.k === 'out' && state === 'race') { if (p) { p.hud.msg('Out of the race', 'warn', 5000); if (done()) doneT = clock; buzz(p, 1, 1); } else if (!race.q) tell(`${e.c.team.name} is out${e.why === 'Engine' ? ', engine failure' : ''}`, '', 2600); if (ui.screen === 'result') ui.result(race); }
       if (state === 'race' && !done()) {
@@ -191,7 +192,33 @@ async function boot() {
   }
   // what broke, said once for each part
   function damageCall(p, e) { const d = p.car.dmg, w = Math.max(...d.wing), pit = p.car.pit.want || free ? '' : `. Pit: ${padD(p)}`, n = p.car.out ? '' : d.flat.some(f => f) ? 'Puncture' + pit : w > .85 ? 'Front wing gone' + pit : w > .3 ? 'Front wing damaged' + (needsWork(p.car) ? pit : '') : d.rear > .4 ? 'Rear wing damaged' + pit : Math.max(...d.sus) > .3 ? 'Suspension bent' : d.floor > .3 ? 'Floor damaged' : ''; if (n && n !== p.car.said) { p.car.said = n; p.hud.msg(n, 'warn', 4200); } }
-  function showResult() { ui.result(race); ui.show('result'); { const end = rec[rec.length - 1].t, start = Math.max(rec[0].t, end - 26); rep = { t: start, start, end, i: 0 }; } document.body.dataset.rep = 1; spray.clear(); junk.clear(); camS = players[0].eye; camS.mode = ''; fade = 1; resize(); }
+  function showResult() { ui.result(race); ui.show('result'); rep = cut(reel.finish().clips, best().id); document.body.dataset.rep = 1; camS = players[0].eye; cue(0); resize(); }
+
+  // --- the highlights: the film plays behind the result, on its own with captions, and into a file
+  let reel = null, film = null, saved = null; const sheet = document.getElementById('film'), ink = sheet.getContext('2d');
+  function cue(k) { const s = rep.shots[k]; rep.k = k; rep.t = s.a; rep.F = s.frames; rep.i = 0; while (rep.i < rep.F.length - 2 && rep.F[rep.i + 1].t <= s.a) rep.i++; spray.clear(); junk.clear(); camS.mode = ''; camS.box = false; fade = k && !s.fresh ? 0 : .85; }
+  ui.taping = () => film ? 'Stop recording' : saved ? 'Save video again' : 'Save video';
+  const filming = () => rep && ui.screen === 'film', best = () => race.order().find(playerOf), blurb = () => { const o = race.order(), w = cfg.weather === 'dry' ? 'Dry' : cfg.weather === 'change' ? 'Changing weather' : 'Rain'; return `${cfg.laps} ${cfg.laps > 1 ? 'laps' : 'lap'}, ${w.toLowerCase()}, ${cfg.time === 'day' ? 'daytime' : 'night'}, ${o.length} cars`; };
+  function info() { const s = rep.shots[rep.k], c = best(), n = race.order().indexOf(c) + 1, lap = c.lapT.length ? Math.min(...c.lapT) : 0; return { shot: s, venue: `${T.venue.name}. Race highlights`, done: Math.min(1, (s.at + (rep.t - s.a) / s.rate) / rep.len), head: ui.headline(race), line: `${T.venue.name}${c.out ? '' : `, ${ui.ord(n)} of ${race.cars.length}`}${lap ? `, best lap ${fmt(lap)}` : ''}` }; }
+  const again = () => { rep.over = false; camS.n = 0; cue(0); };
+  function watch() { ui.show('film'); ui.filmNote(canFilm() ? '' : 'This browser cannot record video. Try the latest Chrome, Edge, Safari or Firefox.'); again(); }
+  function leaveFilm() { film?.cancel(); film = null; ui.show('result'); ui.focus(1); }
+  function shootFilm() {
+    if (film) { film.cancel(); film = null; ui.filmNote('Recording stopped'); ui.redraw(); return; } if (saved) { download(...saved); return; }
+    const { width, height } = renderer.domElement; try { film = makeFilm({ big: height >= 1000 && width >= 1700 && scale === 1, sound: audio.stream(), ready(b, ext) { film = null; saved = [b, `final-lap-${T.venue.id}-highlights.${ext}`]; download(...saved); ui.filmNote(`Saved to your downloads: ${saved[1]}, ${Math.max(1, Math.round(b.size / 1048576))} MB`); ui.redraw(); }, failed() { film = null; ui.filmNote('The browser could not record this. Try again, or use Chrome or Edge.'); ui.redraw(); } }); } catch { film = null; ui.filmNote('The browser could not start recording.'); return; }
+    ui.filmNote(`Recording ${Math.round(rep.len)} seconds. Keep this tab open.`); ui.redraw(); again();
+  }
+  // after each picture: captions over the screen, and the same picture into the film
+  function screenFilm() {
+    const show = filming(); sheet.hidden = !show; if (!show) return; const i = info(), t = (rep.t - i.shot.a) / i.shot.rate, k = Math.min(devicePixelRatio || 1, 2), w = Math.round(innerWidth * k), h = Math.round(innerHeight * k);
+    if (sheet.width !== w || sheet.height !== h) { sheet.width = w; sheet.height = h; } else ink.clearRect(0, 0, w, h); captions(ink, w, h, i, t); if (film) film.frame(renderer.domElement, i, t);
+  }
+  // a still of the player's car as it takes the flag, seen from the front, drawn between two frames of the film
+  let still1 = false; function hero() { const keep = rep, eye = { ...camS }, clip = keep.shots.findLast(s => s.kind === 'finish' && !s.tag) || keep.shots.findLast(s => !s.tag), f0 = fade, id = best().id; if (!clip) return null; const at = clip.kind === 'finish' ? clip.b - 3 : clip.a + (clip.b - clip.a) * .4, c = document.createElement('canvas'); rep = { shots: [{ ...clip, car: id, a: at, b: at + 9, rate: 1, cam: 'poster' }], len: 9 }; still1 = true; cue(0); fade = 0; try { step(.0001, 16); c.width = renderer.domElement.width; c.height = renderer.domElement.height; c.getContext('2d').drawImage(renderer.domElement, 0, 0); } finally { still1 = false; rep = keep; Object.assign(camS, eye); camS.init = false; fade = f0; cam.clearViewOffset(); step(.0001, 16); } return c; }
+  // cars still on their last lap bring it home first, so the picture has everybody's time
+  async function bringHome() { const left = () => race.cars.some(c => !c.done && !c.out); if (!left()) return; ui.resultNote('Waiting for the others to finish'); for (let n = 0; n < 150 * 240 && left();) { const t0 = performance.now(); while (performance.now() - t0 < 40 && left() && n < 150 * 240) { race.step(DT); n++; } await new Promise(r => setTimeout(r, 0)); if (!rep) return; } race.cars.forEach(c => { c.prev = c.cur = null; }); handle(race.events.splice(0)); ui.result(race); }
+  let busy = false; async function saveCard() { if (busy) return; busy = true; try { await bringHome(); if (rep) await makeCard(); } finally { busy = false; } }
+  async function makeCard() { const rows = ui.rows(race); try { const c = await resultCard({ title: ui.headline(race), venue: T.venue, line: blurb(), rows, hero: hero() }); c.toBlob(b => { if (b) { download(b, `final-lap-${T.venue.id}-result.png`); ui.resultNote('Picture saved to your downloads'); } }, 'image/png'); } catch (e) { console.error(e); ui.resultNote('The picture could not be made'); } }
 
     function frame(now) {
     requestAnimationFrame(frame); step(Math.max(.001, Math.min(.05, (now - lastT) / 1000)), now - lastT); lastT = now;
@@ -218,23 +245,23 @@ async function boot() {
       handle(race.events.splice(0)); if (state === 'race') { players.forEach(radio); players.forEach(tyreCall); }
     }
     let P = race.cars.map(c => c.cur ? mix(c.prev || c.cur, c.cur, clamp(acc / DT, 0, 1)) : snap(c));
-    if (state === 'race' && !paused && !rep && race.phase === 'race' && !free) { if (!rec.length || clock - rec[rec.length - 1].t > .03) rec.push({ t: clock, P, sky: race.sky, sc: scNow() }); while (rec[0].t < clock - 40) rec.shift(); }
+    if (state === 'race' && !paused && !rep && !race.free && !race.q && reel) { if (!rec.length || clock - rec[rec.length - 1].t > .03) rec.push({ t: clock, P, sky: race.sky, sc: scNow(), li: race.lights }); while (rec[0].t < clock - 40) rec.shift(); reel.feed(rec); reel.watch(clock); }
     let sky = race.sky;
-    if (rep) { rep.t += dt; if (rep.t >= rep.end) { rep.t = rep.start; rep.i = 0; spray.clear(); junk.clear(); fade = 1; camS.mode = ''; } while (rep.i < rec.length - 2 && rec[rep.i + 1].t < rep.t) { rep.i++; rec[rep.i].ev?.forEach(e => junk.burst(...e)); } const a = rec[rep.i], b = rec[rep.i + 1]; sky = a.sky; P = a.P.map((x, k) => mix(x, b.P[k], clamp((rep.t - a.t) / Math.max(.001, b.t - a.t), 0, 1))); }
+    if (rep) { rep.t += dt * rep.shots[rep.k].rate; if (rep.t >= rep.shots[rep.k].b) { if (rep.k < rep.shots.length - 1) cue(rep.k + 1); else { film?.stop(); cue(0); } } const F = rep.F; while (rep.i < F.length - 2 && F[rep.i + 1].t < rep.t) { rep.i++; F[rep.i].ev?.forEach(e => { junk.burst(...e); if (filming()) audio.crunch(e[4], Math.hypot(e[0] - cam.position.x, e[1] + cam.position.z)); }); } const a = F[rep.i], b = F[rep.i + 1]; sky = a.sky; P = a.P.map((x, k) => mix(x, b.P[k], clamp((rep.t - a.t) / Math.max(.001, b.t - a.t), 0, 1))); }
     weatherLook(sky);
     // the safety car, live or from the recording
-    const N = race.neutral, sc = rep ? scAt(rec[rep.i], rec[rep.i + 1], rep.t) : scNow(); pace.visible = !!sc; if (sc) { posePace(pace, sc, clock, paused ? .0001 : dt, W.lampOf(sc.s), -(sc.s - T.startS) / LAMP_GAP * Math.PI / 4, W.day); if (!paused) throwSpray(sc, dt, 0, false, sky.wet); }
+    const N = race.neutral, sc = rep ? scAt(rep.F[rep.i], rep.F[rep.i + 1], rep.t) : scNow(), li = rep ? rep.F[rep.i].li || 0 : race.lights, seen = rep ? dt * rep.shots[rep.k].rate : dt; pace.visible = !!sc; if (sc) { posePace(pace, sc, clock, paused ? .0001 : dt, W.lampOf(sc.s), -(sc.s - T.startS) / LAMP_GAP * Math.PI / 4, W.day); if (!paused) throwSpray(sc, seen, 0, false, sky.wet); }
     // each car once
-    const menu = state === 'menu'; P.forEach((p, i) => { p.model.visible = !p.gone; if (p.gone) return; fitTyres(p.model, p.ty); p.on = poseCar(p.model, { z: p.z + p.el, tr: p.tr, tp: p.tp + p.sl, dm: p.dm, x: p.x, y: p.y, h: p.h, steer: p.st, spin: p.sp, pitch: p.p, roll: p.r, heave: p.hv, v: p.v, sv: p.sv }, clock + i * .13, sky.wet, W.lampOf(p.s), menu ? clock * .035 : -(p.s - T.startS) / LAMP_GAP * Math.PI / 4, W.day); if (!paused && !menu) throwSpray(p, dt, 1 + players.findIndex(q => q.car.id === p.id), p.on, sky.wet); });
-    if (!paused) { if (!menu) for (const p of P) if (!p.gone && (p.dm?.flat.some(f => f) || p.dm && Math.max(...p.dm.wing) > .4 && Math.max(...p.dm.wing) < .9) && p.v > 14 && Math.random() < dt * 24) junk.sparks(p.x + Math.cos(p.h) * (p.dm.flat[2] || p.dm.flat[3] ? -1.7 : 2.4), p.y + Math.sin(p.h) * (p.dm.flat[2] || p.dm.flat[3] ? -1.7 : 2.4), p.vx, p.vy, 3); junk.update(dt); } W.flags(race.hazard.map(c => c.s), clock, N && N.phase !== 'line');
-    spray.flush(); spray.u.t.value = rain.u.t.value = clock; W.U.uTime.value = clock % 1000; W.HN.tick(clock); W.HN.waveU.t.value = W.HN.treeU.t.value = clock % 1000; W.lights.forEach((m, i) => m.color.setRGB(i < race.lights ? 12 : .02, i < race.lights ? .5 : .003, .003)); fade += (fadeTo - fade) * (1 - Math.exp(-dt * 5));
+    const menu = state === 'menu'; P.forEach((p, i) => { p.model.visible = !p.gone; if (p.gone) return; fitTyres(p.model, p.ty); p.on = poseCar(p.model, { z: p.z + p.el, tr: p.tr, tp: p.tp + p.sl, dm: p.dm, x: p.x, y: p.y, h: p.h, steer: p.st, spin: p.sp, pitch: p.p, roll: p.r, heave: p.hv, v: p.v, sv: p.sv }, clock + i * .13, sky.wet, W.lampOf(p.s), menu ? clock * .035 : -(p.s - T.startS) / LAMP_GAP * Math.PI / 4, W.day); if (!paused && !menu) throwSpray(p, seen, 1 + players.findIndex(q => q.car.id === p.id), p.on, sky.wet); });
+    if (!paused) { if (!menu) for (const p of P) if (!p.gone && (p.dm?.flat.some(f => f) || p.dm && Math.max(...p.dm.wing) > .4 && Math.max(...p.dm.wing) < .9) && p.v > 14 && Math.random() < dt * 24) junk.sparks(p.x + Math.cos(p.h) * (p.dm.flat[2] || p.dm.flat[3] ? -1.7 : 2.4), p.y + Math.sin(p.h) * (p.dm.flat[2] || p.dm.flat[3] ? -1.7 : 2.4), p.vx, p.vy, 3); junk.update(seen); } W.flags(race.hazard.map(c => c.s), clock, N && N.phase !== 'line');
+    spray.flush(); spray.u.t.value = rain.u.t.value = clock; W.U.uTime.value = clock % 1000; W.HN.tick(clock); W.HN.waveU.t.value = W.HN.treeU.t.value = clock % 1000; W.lights.forEach((m, i) => m.color.setRGB(i < li ? 12 : .02, i < li ? .5 : .003, .003)); fade += (fadeTo - fade) * (1 - Math.exp(-dt * 5));
     const pits = P.filter(p => p.bx >= 0).sort((a, b) => a.sv - b.sv).map(p => ({ t: p.bx, sv: p.sv, from: p.tf, to: p.tt })), ears = [];
     // then once for each half of the screen; the replay and the menu follow a single car
-    const lead = race.order()[0], best = players.length && race.order().find(playerOf), eyes = menu || !players.length ? [{ car: menu ? race.cars[ui.screen === 'driver' ? Math.min(ui.drv, cfg.players) - 1 : 0] : lead, eye: still, dev: '', cam: 'cam' }] : rep ? [{ ...playerOf(best), eye: players[0].eye }] : players;
+    const lead = race.order()[0], star = rep && players.find(p => p.car.id === rep.shots[rep.k].car), eyes = menu || !players.length ? [{ car: menu ? race.cars[ui.screen === 'driver' ? Math.min(ui.drv, cfg.players) - 1 : 0] : lead, eye: still, dev: '', cam: 'cam' }] : rep ? [{ ...(star || players[0]), eye: players[0].eye }] : players;
     eyes.forEach((v, n) => {
-      camS = v.eye; const mode = menu ? 'menu' : rep ? 'show' : v.car.done || v.car.out && v.car.stopT > 1.5 || !v.hud ? 'tv' : ['chase', 'pod', 'tv'][cfg[v.cam]], fi = P.findIndex(p => p.id === (v.car.gone ? lead : v.car).id), foc = P[fi]; let oth = null, od = 1e9; for (const p of P) if (p !== foc) { const d = Math.hypot(p.x - foc.x, p.y - foc.y); if (d < od) { od = d; oth = p; } }
+      camS = v.eye; const mode = menu ? 'menu' : rep ? rep.shots[rep.k].cam : v.car.done || v.car.out && v.car.stopT > 1.5 || !v.hud ? 'tv' : ['chase', 'pod', 'tv'][cfg[v.cam]], fi = P.findIndex(p => p.id === (v.car.gone && !rep ? lead : v.car).id), foc = P[fi]; let oth = null, od = 1e9; for (const p of P) if (p !== foc) { const d = Math.hypot(p.x - foc.x, p.y - foc.y); if (d < od) { od = d; oth = p; } }
       const g = camera(foc, oth, dt, mode, !menu && own(v).back && !rep && !paused, v.car);
-      if (menu && innerWidth / innerHeight > 1.15) cam.setViewOffset(innerWidth, innerHeight, -innerWidth * .17, 0, innerWidth, innerHeight); else if (cam.view?.enabled) cam.clearViewOffset();
+      if (menu && innerWidth / innerHeight > 1.15) cam.setViewOffset(innerWidth, innerHeight, -innerWidth * .17, 0, innerWidth, innerHeight); else if (still1) cam.setViewOffset(innerWidth, innerHeight, -innerWidth * g.shift, 0, innerWidth, innerHeight); else if (cam.view?.enabled) cam.clearViewOffset();
       const at = cam.position, near = P.filter(p => !p.gone).map(p => [Math.hypot(p.x - at.x, p.y + at.z), p]).sort((a, b) => a[0] - b[0]);
       W.crowd.userData.watch(near.map(q => q[1])); W.pit.update(pits, paused || n ? 0 : dt, at, sky.wet); { const zoom = Math.tan(cam.fov * Math.PI / 360) / .577; for (const [d, p] of near) detail(p.model, d * zoom < 24); }
       // the road shader lights and shades the five cars nearest the camera
@@ -246,7 +273,7 @@ async function boot() {
     });
     // sound follows the cameras: with two of them each engine is heard from the nearer one, player 1 on the left
     const duo = ears.length > 1, au = P.map((p, i) => { let o = null; ears.forEach((e, n) => { const mine = i === e.fi, d = V(p.x, .5, -p.y).sub(e.at), l = Math.max(d.length(), .1), rv = e.tv ? (d.x * p.vx - d.z * p.vy) / l : 0, dist = Math.max(0, l - (e.mode === 'chase' && mine ? 6 : 0)); if (o && !mine && (o.own || o.dist <= dist)) return; o = { own: mine, dist, pan: (mine && !e.tv ? 0 : d.dot(e.right) / l * .9) * (duo ? .5 : 1) + (duo ? n * .7 - .35 : 0), dop: 1 / (1 + clamp(rv / 340, -.4, .4)) }; }); return { ...o, rpm: p.rpm, thr: p.thr, speed: p.v, slip: p.slip, rough: p.rough, water: p.wat }; }).sort((a, b) => b.own - a.own || a.dist - b.dist);
-    audio.update(menu ? [] : au, paused ? 0 : menu || rep ? .3 : 1, sky);
+    screenFilm(); audio.update(menu ? [] : au, paused ? 0 : menu || rep && !filming() ? .3 : 1, sky);
     if (state !== 'race') return;
     for (const p of players) {
       const c = p.car; if (!race.q && !c.out && !c.done && race.hazard.length && race.hazard.some(o => mod(o.s - c.s, T.length) < 420) && clock > (p.yel || 0)) { p.yel = clock + 25; p.hud.msg('Yellow flag: car stopped ahead', 'call', 3200); }
@@ -254,13 +281,13 @@ async function boot() {
       p.hud.hud(race, c, record()); if (c.wrong > 1.2 && !c.done && !c.out && clock > p.wrongMsg) { p.hud.msg('Wrong way', 'warn', 700); p.wrongMsg = clock + .5; }
     }
     if (race.q) { if (players.length && done() && !skip && !paused && clock - doneT > 3) { skip = 1; if (!race.over) tell('The others finish their laps', '', 9000); } }
-    else if (done() && !rep && rec.length > 2 && clock - doneT > (players.every(p => p.car.done) ? 4 : 7) && ui.screen === 'race') showResult();
+    else if (done() && !rep && rec.length > 30 && clock - doneT > (players.every(p => p.car.done) ? 4 : 7) && ui.screen === 'race') showResult();
   }
   // the half being drawn: 0 is the top or the left one
   let part = 0, lev = 0; // lev: how high the road is under the car we follow
   function draw() { const S = split(), W2 = innerWidth, H2 = innerHeight; if (S && cfg.split === 'v') { const w = Math.floor(W2 / 2), x = part ? W2 - w : 0; renderer.setViewport(x, 0, w, H2); renderer.setScissor(x, 0, w, H2); } else if (S) { const h = Math.floor(H2 / 2), y = part ? 0 : H2 - h; renderer.setViewport(0, y, W2, h); renderer.setScissor(0, y, W2, h); } else renderer.setViewport(0, 0, W2, H2); renderer.setScissorTest(S); paint(); }
   function paint() { renderer.shadowMap.needsUpdate = false; W.road.visible = W.ground.visible = rain.mesh.visible = false; W.noRefl.forEach(m => m.visible = false); W.refl.scale.y = -1; W.refl.position.y = 2 * lev; W.refl.updateMatrixWorld(true); renderer.setRenderTarget(rRT); renderer.clear(); renderer.render(W.scene, cam); renderer.setRenderTarget(null); W.refl.scale.y = 1; W.refl.position.y = 0; W.refl.updateMatrixWorld(true); W.noRefl.forEach(m => m.visible = true); W.road.visible = W.ground.visible = true; rain.mesh.visible = rainOn; W.key.castShadow = !low; renderer.shadowMap.needsUpdate = !low; post.comp.render(); }
   warmTyres(); startMenu(); resize(); step(.016, 16); renderer.compile(W.scene, cam); requestAnimationFrame(t => { lastT = t; frame(t); });
-  window.__vc = { draw, get sees() { return sees; }, get posts() { return posts; }, get T() { return T; }, get W() { return W; }, loadTrack, get camS() { return camS; }, resume() { paused = false; ui.show('race'); }, get clock() { return clock; }, get week() { return week; }, junk, looks,  get race() { return race; }, get me() { return players[0]?.car; }, get players() { return players; }, cfg, ui, cam, renderer, step, startRace, get scale() { return scale; }, get ft() { return ft; }, showResult, input, post, spray };
+  window.__vc = { draw, get sees() { return sees; }, get posts() { return posts; }, get T() { return T; }, get W() { return W; }, loadTrack, get camS() { return camS; }, resume() { paused = false; ui.show('race'); }, get clock() { return clock; }, get week() { return week; }, junk, looks,  get race() { return race; }, get me() { return players[0]?.car; }, get players() { return players; }, cfg, ui, cam, renderer, step, startRace, get scale() { return scale; }, get ft() { return ft; }, showResult, get rep() { return rep; }, get reel() { return reel; }, hero, saveCard, blurb, input, post, spray };
 }
 boot().catch(e => { console.error(e); document.getElementById('loadT').textContent = 'The game could not load: ' + e.message; });

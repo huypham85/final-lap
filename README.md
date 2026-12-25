@@ -1,6 +1,6 @@
 # Final Lap
 
-A sim racing game on the Hanoi Circuit, Marina Bay, the Las Vegas Strip and Yas Marina, by night or by day. It runs entirely in the browser, with a keyboard or an Xbox controller.
+A sim racing game on the Hanoi Circuit and the 24 circuits of the 2026 Formula 1 calendar, by night or by day. It runs entirely in the browser, with a keyboard or an Xbox controller.
 
 [![Racing on the Hanoi Circuit at night, with a pit stop for new tyres](docs/demo.webp)](https://final-lap-hanoi.vercel.app)
 
@@ -11,7 +11,9 @@ Hanoi built this circuit for a 2020 Formula 1 race that was cancelled. I'm an F1
 ## What's in it
 
 - The 5.607 km, 23-turn layout, run anticlockwise, with My Dinh National Stadium, the pit building and the surrounding tower blocks
-- Three more circuits, each with its own layout, pit lane, landmarks and flags: Marina Bay (4.928 km, 19 turns), Las Vegas (6.201 km, 17 turns) and Yas Marina (5.281 km, 16 turns). Pick one from a grid of maps, flags and your best laps
+- All 24 circuits of the 2026 Formula 1 calendar as first announced, from Melbourne to Abu Dhabi, including Bahrain and Jeddah, whose races were later called off. Each has its own layout, pit lane, landmarks and flags: the harbour and tunnel in Monaco, the crossover in Suzuka, the firs of Spa, the dunes of Zandvoort. Pick one from a grid of maps, flags and your best laps
+- Race highlights: the start, your passes, contacts, pit stops and the finish, cut into a film of about a minute with slow-motion replays. Watch it after the race or save it as a video
+- Save the result as a picture, with the full classification and your car
 - Qualifying: one session, or Q1, Q2 and Q3 with the slowest cars going out. The result sets the grid, and a lap that breaks track limits is deleted
 - Your own race number and helmet: ten designs in 15 colours, with six visor tints
 - Crashes that depend on what touches what. Wings break off, tyres puncture, suspension bends and wheels can climb over each other. A new nose costs about 8 seconds in the pits, and a broken suspension ends your race. Damage can be reduced or switched off
@@ -50,7 +52,7 @@ npm install
 npm run build
 ```
 
-Then open `dist/index.html`. The whole game is that one file, about 9 MB, and it works offline.
+Then open `dist/index.html`. The whole game is that one file, about 10 MB, and it works offline.
 
 ## Controls
 
@@ -105,6 +107,6 @@ The code is under the [MIT License](LICENSE). It does not cover the map data, th
 
 The racing cars, the daytime clouds and the palm trees were made for this game: the scripts that shape them are in `build/car`, `build/sky` and `build/palm`.
 
-The outlines of Marina Bay, Las Vegas and Yas Marina come from [f1-circuits](https://github.com/bacinger/f1-circuits) by Tomislav Bacinger, under the MIT License. Their buildings are simplified, but stand at their true coordinates. Hanoi circuit and city map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [ODbL](https://opendatacommons.org/licenses/odbl/). Scanned surfaces and trees are from [Poly Haven](https://polyhaven.com), under CC0. The safety car is adapted from [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): simplified, repainted and fitted with a light bar ([details](src/safety/SOURCES.md)). The people are made with [MakeHuman](https://static.makehumancommunity.org) and its CC0 assets. The typeface is Titillium Web, under the SIL Open Font License.
+The outlines of the other 24 circuits come from [f1-circuits](https://github.com/bacinger/f1-circuits) by Tomislav Bacinger, under the MIT License. Their buildings are simplified. The roads are flat, except for the bridge at Suzuka, so the hills of Spa or Austin are only in the scenery. Hanoi circuit and city map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [ODbL](https://opendatacommons.org/licenses/odbl/). Scanned surfaces and trees are from [Poly Haven](https://polyhaven.com), under CC0. The safety car is adapted from [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): simplified, repainted and fitted with a light bar ([details](src/safety/SOURCES.md)). The people are made with [MakeHuman](https://static.makehumancommunity.org) and its CC0 assets. The typeface is Titillium Web, under the SIL Open Font License.
 
 This is a fan project. It is not affiliated with or endorsed by Formula 1, the FIA, the Hanoi Circuit or any team. Team names belong to their owners. The halo carries [Doz: Pill Reminder & Tracker](https://getdoz.app), whose name and logo belong to Doz.

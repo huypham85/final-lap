@@ -80,6 +80,7 @@ export function makeRace(T, { cars, laps, free, quali = null, damage = 0, safety
   function limp(c, dt) {
     const q = c.d < 0 ? -1 : 1, to = q * (T.edge(c.s, q) - 2.4), a = Math.atan2(Math.sin(c.h - Math.atan2(T.TY[c.i], T.TX[c.i])), Math.cos(c.h - Math.atan2(T.TY[c.i], T.TX[c.i])));
     c.ctl.throttle = 0; c.ctl.boost = false; c.ctl.brake = c.speed < 2 ? .25 : c.speed > 25 ? .5 : Math.abs(to - c.d) < 1.5 || c.speed < 6 ? .4 : .08; c.ctl.steer = Math.max(-1, Math.min(1, (to - c.d) * .16 - a * 2.4));
+    if (c.gear < 0) { c.ctl.brake = 0; c.ctl.throttle = c.speed > .3 ? .3 : 0; } // it was reversing when it broke: in that gear the brake drives it backwards
     c.stopT = c.speed < .4 ? c.stopT + dt : 0; if (c.stopT > (R.neutral ? 15 : 9)) { c.gone = true; c.d = 99; c.speed = 0; R.hazard = R.cars.filter(o => o.out && !o.gone); R.events.push({ k: 'clear', c }); }
   }
   R.hazard = [];

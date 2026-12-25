@@ -3,7 +3,7 @@
 <link rel="canonical" href="https://final-lap-hanoi.vercel.app/"><meta property="og:type" content="website"><meta property="og:site_name" content="Final Lap"><meta property="og:title" content="Final Lap: sim racing on the Hanoi Circuit"><meta property="og:description" content="Race the Hanoi Circuit by day or night, rain or dry. Runs in the browser with a keyboard or Xbox controller."><meta property="og:url" content="https://final-lap-hanoi.vercel.app/"><meta property="og:image" content="https://final-lap-hanoi.vercel.app/share.jpg?v=3"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Final Lap cover: a red single-seater close up in the rain, a rival on its shoulder and a full grandstand under the lights"><meta name="twitter:card" content="summary_large_image">
 <meta name="description" content="Race single-seaters around the Hanoi Circuit by day or night, in the browser with a gamepad or keyboard."><style>/*CSS*/</style></head>
 <body data-screen="load" data-dev="kb">
-<canvas id="gl" aria-label="Race track"></canvas><div id="shade"></div>
+<canvas id="gl" aria-label="Race track"></canvas><canvas id="film" hidden aria-hidden="true"></canvas><div id="shade"></div>
 <div id="hud" aria-hidden="true">
   <div class="tower"><div class="tlap"><u id="who"></u><span id="lapL">Lap</span><b id="lap">1</b><i id="lapN">/3</i></div><div id="scP"></div><div class="row th"><span></span><span></span><span></span><span></span><span>Tyre</span><span id="thP">Pit</span></div><div id="rows"></div></div>
   <div class="times"><div class="cur" id="tCur">0:00.0</div><div class="secs"><i id="s0">S1</i><i id="s1">S2</i><i id="s2">S3</i></div>
@@ -35,6 +35,7 @@
 <section id="settings" class="panel wide"><h2>Settings</h2><div id="setL" class="list"></div><p id="hint" class="hint"></p></section>
 <section id="controls" class="panel wide"><h2>Controls</h2><p id="padS" class="hint"></p><table id="ctlT"></table><p class="credit">Hanoi map data © OpenStreetMap contributors. Other circuit outlines from f1-circuits by Tomislav Bacinger (MIT). Safety car: “Car Concept” by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH (CC BY 4.0), modified. The website counts visits and minutes played under a random code, with no names or cookies</p><div id="ctlL" class="list"></div></section>
 <section id="pause" class="panel"><h2>Paused</h2><p id="pauseN" class="hint"></p><div id="pauL" class="list"></div></section>
-<section id="result" class="panel wide"><h2 id="resH"></h2><table id="resT"></table><p id="resS"></p><div id="resL" class="list across"></div></section>
-<button id="fs" title="Full screen (G)">Full screen</button><footer id="keys"></footer><div id="replay">Replay</div><div id="load"><b>Final Lap</b><span id="loadT">Building the circuit</span></div>
+<section id="result" class="panel wide"><h2 id="resH"></h2><table id="resT"></table><p id="resS"></p><div id="resL" class="list across"></div><p id="resN" class="hint" role="status"></p></section>
+<section id="filmP"><p id="filN" role="status"></p><div id="filL" class="list across"></div></section>
+<button id="fs" title="Full screen (G)">Full screen</button><footer id="keys"></footer><div id="replay">Highlights</div><div id="load"><b>Final Lap</b><span id="loadT">Building the circuit</span></div>
 <script>/*JS*/</script></body></html>

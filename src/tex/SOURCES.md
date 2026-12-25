@@ -11,4 +11,4 @@ Photographs and scans, from [Poly Haven](https://polyhaven.com), released under 
 
 `doz.webp` is the app icon of [Doz: Pill Reminder & Tracker](https://getdoz.app), the sponsor on the halo and on boards around the track. It is not CC0: it belongs to Doz.
 
-Made for this game: `sky.webp` (`build/sky/make.py`) and `palms.webp`, `palms-n.webp` (`build/palm/make.py`).
+Made for this game: `sky.webp` (`build/sky/make.py`), `palms.webp`, `palms-n.webp` (`build/palm/make.py`) and `firs.webp`, `firs-n.webp` (`build/fir/make.py`).
