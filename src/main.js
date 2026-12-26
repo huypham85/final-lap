@@ -44,7 +44,7 @@ async function boot() {
   // the champion's car on the grid with the cup in front of it
   function prize() { startMenu(true, table(ui.S).map(c => [TEAMS[c.team], c.who])); cup = makeTrophy(`${ui.S.rounds.length} rounds`, W.day); const c = race.cars[0], cs = Math.cos(c.h), sn = Math.sin(c.h), f = 2.75, l = -1.35; cup.position.set(c.x + cs * f - sn * l, T.at(c.s).z || 0, -(c.y + sn * f + cs * l)); cup.rotation.y = c.h + .95; W.scene.add(cup); ui.show('champion'); shotT = 0; }
   // the flag: everybody finishes, then points and money are booked at once, so closing the page afterwards loses nothing
-  async function book() { const S = ui.S, at = S.at; await bringHome(); if (!rep || ui.S !== S || S.at !== at) return; payOut(S, race.order().map(c => ({ i: (c.entry.base || c.entry).si, out: c.out, bill: bill(c) }))); keepSeason(); ui.resultNote(''); }
+  async function book() { const S = ui.S, at = S.at; await bringHome(); if (!rep || ui.S !== S || S.at !== at) return; race.stewards?.settle(); payOut(S, race.order().map(c => ({ i: (c.entry.base || c.entry).si, out: c.out, bill: bill(c), drop: c.gridNext }))); keepSeason(); ui.resultNote(''); }
   // --- another circuit: the menu shows its name at once, then builds it
   let settle = 0; const loaded = () => T.venue.id === cfg.track;
   function pickTrack() { clearTimeout(settle); ui.venue(circuit(cfg.track), cfg.best); if (!loaded()) settle = setTimeout(() => loadTrack(), 60); }
@@ -79,11 +79,12 @@ async function boot() {
   let week = null, skip = 0;
   function startRace(f) {
     const mine = [cfg.team, ...(two() ? [cfg.team2] : [])].map((i, k) => ({ team: TEAMS[i], skill: null, box: i, who: k + 1, look: k + 1 })), foes = others(); let field = [...foes.map((team, i) => ({ team, skill: fieldSkills(LEVELS[cfg.level][1], foes.length)[i], box: TEAMS.indexOf(team) })), ...mine]; week = null; if (sea.run) { const S = ui.S, form = S.sky[S.at].form; field = table(S).map(c => ({ team: TEAMS[c.team], skill: c.who ? null : LEVELS[S.level][1] + form[S.cars.indexOf(c)], box: c.team, up: carOf(c), si: S.cars.indexOf(c), ...(c.who ? { who: c.who, look: c.who } : {}) })); if (!S.at) field.sort((a, b) => (a.who || 0) - (b.who || 0)); }
-    if (f) return go(mine, true); if (!cfg.quali || field.length < 2) return go(field);
+    if (f) return go(mine, true);
+    const late = new Map(sea.run ? field.map(e => [e, ui.S.cars[e.si].drop || 0]).filter(([, n]) => n) : []); /* grid places lost in the last round */ if (!cfg.quali || field.length < 2) return go(dropBack(field, late));
     // each rival has good days and bad ones; in a season they are part of the calendar
     if (!sea.run) foes.forEach((_, i) => { field[i].skill += (Math.random() - .5) * .04; }); const n = field.length, ko = cfg.quali === 2 && n >= 6, a = ko ? Math.max(1, Math.round(n * .27)) : 0;
     const sky = sea.run && ui.S.sky[ui.S.at].quali || cfg.weather, T0 = T.speedProfile(.8), w = sky === 'dry' ? 1.13 : sky === 'light' ? 1.07 : 1; let lap = 0; for (const v of T0) lap += T.ds / (v * w);
-    week = { ko, lap, names: ko ? ['Q1', 'Q2', 'Q3'] : ['Qualifying'], cut: ko ? [a, a, 0] : [0], seg: 0, alive: field, out: [], times: new Map(field.map(e => [e, []])), drops: new Map(), grid: null, sky }; startSeg();
+    week = { ko, lap, names: ko ? ['Q1', 'Q2', 'Q3'] : ['Qualifying'], cut: ko ? [a, a, 0] : [0], seg: 0, alive: field, out: [], times: new Map(field.map(e => [e, []])), drops: late, grid: null, sky }; startSeg();
   }
   function startSeg() { const k = week.seg; week.shown = false; go([...week.alive.filter(e => e.skill == null), ...week.alive.filter(e => e.skill != null).map(e => ({ ...e, skill: LEVELS[cfg.level][1] + (e.skill - LEVELS[cfg.level][1]) * .45 + (Math.random() - .5) * .016, base: e }))], true, { name: week.names[k], len: qualiTime(week.lap, week.alive.length), cut: week.cut[k] }); }
   // the session is over: whoever is in the drop zone keeps that place on the grid
@@ -94,9 +95,9 @@ async function boot() {
   function nextSeg() { if (week.grid) return go(week.grid); week.seg++; startSeg(); if (!players.length) skip = 1; }
   // rivals finish a session nobody is watching at many times the speed
   function hurry() { const t0 = performance.now(); while (!race.over && performance.now() - t0 < 24) for (let i = 0; i < 60 && !race.over; i++) race.step(DT); race.events.length = 0; race.cars.forEach(c => { c.prev = c.cur = null; }); acc = 0; }
-  function go(cars, f, quali) { audio.start(); free = !!f; state = 'race'; paused = false; rep = null; rec = []; film?.cancel(); film = saved = null; doneT = 0; skip = 0; document.body.dataset.rep = 0; race = makeRace(T, { laps: quali ? 99 : cfg.laps, free, quali, damage: cfg.damage, safety: cfg.safety, luck: cfg.safety ? .4 : 0, wear: cfg.wear, limits: cfg.limits, stewards: cfg.stewards, tyre: cfg.tyre, weather: quali ? week.sky : cfg.weather, ...front(quali || free ? 99 : cfg.laps), cars });
+  function go(cars, f, quali) { audio.start(); free = !!f; state = 'race'; paused = false; rep = null; rec = []; film?.cancel(); film = saved = null; doneT = 0; skip = 0; document.body.dataset.rep = 0; race = makeRace(T, { laps: quali ? 99 : cfg.laps, free, quali, damage: cfg.damage, safety: cfg.safety, luck: cfg.safety ? .4 : 0, wear: cfg.wear, limits: cfg.limits, stewards: cfg.stewards, next: sea.run && !free && ui.S.at < ui.S.rounds.length - 1, tyre: cfg.tyre, weather: quali ? week.sky : cfg.weather, ...front(quali || free ? 99 : cfg.laps), cars });
     players = race.cars.filter(c => c.human).sort((a, b) => a.who - b.who).map((car, k) => { const i = car.who - 1; car.who = two() ? i + 1 : 0; return { car, no: i + 1, dev: two() ? (i ? (cfg.dev1 === 'kb' ? 'pad' : 'kb') : cfg.dev1) : '', cam: i ? 'cam2' : 'cam', eye: newEye(), hud: ui.huds[k], told: -9, wrongMsg: 0 }; }); reel = free ? null : makeReel(race, two()); input.two = two(); camS = players[0]?.eye || still; setCars(); applyCfg(); acc = 0; fade = 1; ui.initRace(race, players); ui.pauseNote(''); ui.show('race'); input.poll(.016, 0);
-    if (quali) tell(quali.cut ? `${quali.name}: the last ${quali.cut} go out` : quali.name === 'Q3' ? 'Q3: fight for pole' : 'Qualifying: set your fastest lap', '', 4200); else if (race.rule) tell('Dry race: fit two different tyre compounds', '', 5000); }
+    if (quali) tell(quali.cut ? `${quali.name}: the last ${quali.cut} go out` : quali.name === 'Q3' ? 'Q3: fight for pole' : 'Qualifying: set your fastest lap', '', 4200); else if (race.rule) tell('Dry race: fit two different tyre compounds', '', 5000); else if (!free && race.wear && race.laps > 2) tell('Wet race: no compulsory pit stop', '', 5000); }
   // pit wall radio: one call a lap, when a stop now is the quickest way home
   // on the last lap the flag comes before the pits, so nobody is told to stop any more
   const lastLap = c => !free && c.lapT.length >= race.laps - 1, lastStop = c => lastLap(c) || !free && c.lapT.length === race.laps - 2 && race.pitLate(c);

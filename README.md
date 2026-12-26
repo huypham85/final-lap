@@ -18,10 +18,10 @@ Hanoi built this circuit for a 2020 Formula 1 race that was cancelled. I'm an F1
 - Qualifying: one session, or Q1, Q2 and Q3 with the slowest cars going out. The result sets the grid, and a lap that breaks track limits is deleted
 - Your own race number and helmet: ten designs in 15 colours, with six visor tints
 - A paint shop: 21 patterns in any colours for each of nine parts of the car, five finishes, and your own rims and tyres
-- Crashes that depend on what touches what. Wings break off, tyres puncture, suspension bends and wheels can climb over each other. A new nose costs about 8 seconds in the pits, and a broken suspension ends your race. Damage can be reduced or switched off
+- Crashes that depend on what touches what. Wings break off, tyres puncture, suspension bends and wheels can climb over each other. A new nose costs three to four seconds in the pits, and a broken suspension ends your race. Damage can be reduced or switched off
 - A small car on screen shows the state of each tyre, wing, the floor and the suspension, with the time the damage costs per lap. The ranking shows each car's tyre and number of pit stops
 - A safety car when a car stops on track: the field queues up behind it, nobody may pass, a pit stop costs less, and the race restarts at the line. With few laps left it is a virtual safety car instead. Now and then a rival's engine fails
-- FIA stewards look into every collision: who caused it, and what it cost the other car. They give two warnings for small touches, then 5, 10 or 20 seconds, or grid places in qualifying, to rivals as well as to you. Hand a place back in time and nothing happens. You can switch them off
+- FIA stewards look into every collision: who caused it, and what it cost the other car. They give two warnings for small touches, then 5 or 10 seconds, or grid places in qualifying, to rivals as well as to you. Ending another car's race costs 10 or 20 seconds and 3 or 5 places on the grid of the next round, even when both cars are out; in a single race it is 20 or 30 seconds. Hand a place back in time and nothing happens. You can switch them off
 - Rivals leave each other a car's width in the bends, sometimes run wide and get the same track limits penalties as you. Every penalty for a rival is shown on screen
 - In a race or in qualifying nobody is lifted back onto the track: you reverse out, and so do the rivals. The key for it works in free practice
 - Dry, light rain, heavy rain and changeable weather. Water on the road changes grip, braking distances and how much you can see

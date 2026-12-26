@@ -67,3 +67,7 @@ test('nobody is sent to the pits on the last lap, not even with a broken wing or
   assert(asked && hurt === 2); assert.equal(on, 0); assert(R.cars.every(c => c.done && c.stops === 0));
   const Q = makeRace(T, { laps: 2, weather: 'dry', wear: 0, safety: 0, luck: 0, cars: [{ team: 0, skill: .85, box: 0 }] }), c = Q.cars[0]; let was = 0; run(Q, 400, () => { if (c.lapT.length === 0 && T.rel(c.s) > -120 && T.rel(c.s) < 0 && c.dist > 1000) { c.pit.want = true; was = 1; } }); assert(was && c.done && c.stops === 0);
 });
+test('repairs: a new nose is quick, and a scratched one stays on when it is not worth the stop', () => {
+  const stop = (wing, laps, dist) => { const R = makeRace(T, { laps, damage: 2, safety: 0, weather: 'dry', cars: [{ team: 0, skill: .85 }] }), c = R.cars[0]; R.phase = 'race'; R.t = 9; P.placeCar(c, T, T.length + T.pit.a - 500, 0, 50); c.ps = c.s; c.dist = dist * T.length + c.s - T.startS; c.lapT = Array(Math.floor(dist)).fill(90); c.dmg.wing = [...wing]; c.pit.want = true; c.pit.to = 'M'; for (let i = 0; i < 90 / DT && !c.stops; i++) R.step(DT); assert.equal(c.stops, 1); return c; };
+  const a = stop([.6, .6], 9, 1); assert.deepEqual(a.dmg.wing, [0, 0]); assert(a.svc && a.svc.work >= 3 && a.svc.work <= 4, `${a.svc?.work}`); const b = stop([.1, .1], 3, 1); assert.deepEqual(b.dmg.wing, [.1, .1]); assert.equal(b.svc.work, 0);
+});

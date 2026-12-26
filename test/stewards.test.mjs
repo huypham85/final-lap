@@ -31,3 +31,12 @@ test('in qualifying it costs grid places, in free practice and when switched off
   const g = ['a', 'b', 'c', 'd', 'e', 'f']; assert.equal(dropBack(g, new Map([['a', 3]])).join(''), 'bcdaef'); assert.equal(dropBack(g, new Map([['e', 3]])).join(''), 'abcdfe'); assert.equal(dropBack(g, new Map()).join(''), 'abcdef');
 });
 test('a rival nose first in a wall backs out by itself', () => { for (const side of [-1, 1]) { const R = makeRace(T, { laps: 9, damage: 0, weather: 'dry', cars: [{ team: 0, skill: .8 }] }), c = R.cars[0]; R.phase = 'race'; R.t = 9; P.placeCar(c, T, FAR, side * (T.edge(FAR, side) - 2.4), 0); c.h += side * 1.57; c.ps = c.s; let moved = 0, top = 0; R.reset = () => { moved++; }; for (let i = 0; i < 16 / DT; i++) { R.step(DT); top = Math.max(top, c.speed); } assert.equal(moved, 0); assert(!c.out && top > 40, `${top}`); } });
+// the car behind hits hard, and the one ahead is out of the race with a broken suspension
+const wreck = (o, lap = 1.5, both = false) => crash(t => [t * 45, 0], t => [26 + t * 30, 0], { o, lap, after: (a, b, t, R) => { stop(a, b); if (!b.out) R.retire(b, 'Suspension'); if (both && !a.out) R.retire(a, 'Suspension'); } });
+test('ending another car\'s race: time and grid places at the next round, more time when there is none', () => {
+  { const { a, b, q } = wreck({ next: true }); assert(q.wreck); assert.equal(q.verdict, 'pen'); assert(q.pen >= 10 && a.pen === q.pen); assert(q.next >= 3 && a.gridNext === q.next); assert.equal(b.gridNext, 0); assert.equal(a.fines.length, 1); assert.match(a.fines[0].why, /collision/); }
+  { const { a, q } = wreck({}); assert(q.pen >= 20); assert.equal(a.gridNext, 0); }
+  { const { a } = crash(t => [t * 45, 0], t => [26 + t * 30, 0], { o: { next: true, damage: 0 }, after: stop }); assert.equal(a.gridNext, 0); }
+});
+test('the first lap is no excuse for it', () => { const { q } = wreck({ next: true }, .1); assert(q.pen >= 10 && q.next >= 3, JSON.stringify([q.pen, q.next])); });
+test('a driver who is out too starts the next round further back', () => { const { a, q } = wreck({ next: true }, 1.5, true); assert.equal(q.verdict, 'pen'); assert.equal(a.pen, 0); assert(a.gridNext >= 3); const n = wreck({}, 1.5, true); assert.equal(n.q.verdict, 'none'); });

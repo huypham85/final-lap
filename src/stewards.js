@@ -4,7 +4,7 @@ import { mod } from './track.js';
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const HIT = 'Causing a collision with #'; // # is the other car
 const LOOK = 3.5, HZ = 24; // seconds a crash is watched before it is judged; notes taken per second
-export function makeStewards(T, R, { quali = false } = {}) {
+export function makeStewards(T, R, { quali = false, next = false } = {}) {
   const L = T.length, log = new Map(), open = []; let tick = 0, prof = null; const S = { open, cases: [] };
   const gap = (a, b) => mod(a.s - b.s + L / 2, L) - L / 2, head = c => wrap(c.h - Math.atan2(T.TY[c.i], T.TX[c.i]));
   const judged = c => !c.out && !c.gone && !c.done && !c.pit.on && !c.svc && !(T.zone[c.i] && T.pd(c.d) > 9.5);
@@ -43,19 +43,22 @@ export function makeStewards(T, R, { quali = false } = {}) {
   function harm(q) { const c = q.of, d = hurtOf(c) - q.h0.get(c); return c.out ? q.v > 9 ? 4 : 3 : q.spun || d > .9 ? 3 : (!quali && q.lead && q.by.dist > c.dist + 3) || d > .35 ? 2 : q.v > 3.2 || d > .12 ? 1 : 0; }
   const say = (q, stage, o = {}) => R.events.push({ k: 'fia', stage, q, ...o });
   function decide(q) {
-    open.splice(open.indexOf(q), 1); q.over = true; const c = q.by; let { sev } = q; q.pen = 0; q.drop = 0;
+    open.splice(open.indexOf(q), 1); q.over = true; const c = q.by; let { sev } = q; q.pen = 0; q.drop = 0; q.next = 0;
     // a place that was handed back costs nothing more
-    if (sev === 2 && !quali && !q.dam && q.of.dist > c?.dist) { q.verdict = 'none'; q.note = 'The place was given back'; }
-    else if (!c) { q.verdict = 'none'; q.note = 'Racing incident'; } else if (c.out) { q.verdict = 'none'; q.note = 'The car at fault has retired'; }
+    if (sev === 2 && !quali && !q.dam && !q.wreck && q.of.dist > c?.dist) { q.verdict = 'none'; q.note = 'The place was given back'; }
+    else if (!c) { q.verdict = 'none'; q.note = 'Racing incident'; } else if (c.out && !(q.wreck && next)) { q.verdict = 'none'; q.note = 'The car at fault has retired'; }
     else if (sev === 1 && (c.warned || 0) < 2) { c.warned = (c.warned || 0) + 1; q.last = c.warned > 1; q.verdict = 'warn'; }
-    else { q.verdict = 'pen'; if (quali) { q.drop = sev > 2 ? 5 : 3; c.drop = (c.drop || 0) + q.drop; } else { q.pen = [0, 5, 5, 10, 20][sev]; c.pen += q.pen; if (c.done) c.total += q.pen; } }
+    else { q.verdict = 'pen'; if (quali) { q.drop = sev > 2 ? 5 : 3; c.drop = (c.drop || 0) + q.drop; } else { // ending another car's race: time now and places on the grid of the next round, or more time when there is no next round.
+      // A driver who is out too cannot serve the time, but the grid places wait for them, as in the real rules
+      if (q.wreck) { q.next = !next ? 0 : sev > 3 ? 5 : 3; q.pen = c.out ? 0 : (sev > 3 ? 20 : 10) + (next ? 0 : 10); } else q.pen = [0, 5, 5, 10, 20][sev];
+      c.gridNext += q.next; R.fine(c, q.pen, q.why); Object.assign(c.fines[c.fines.length - 1], { q, lap: q.lap }); if (c.done) c.total += q.pen; } }
     q.back = false; S.cases.push(q); say(q, 'done');
   }
-  function judge(q) { const h = q.by ? harm(q) : 0; q.sev = Math.max(0, h - (q.first ? 1 : 0)); q.dam = q.by && hurtOf(q.of) - q.h0.get(q.of) > .35;
-    if (q.by ? !q.sev : q.v < 3.5 || q.first) { open.splice(open.indexOf(q), 1); return; } q.at = R.t + 5 + q.v * 7.3 % 5; /* no dice here: the race must run the same with or without stewards */ q.back = !quali && q.sev === 2 && !q.dam; say(q, 'noted'); } // back: handing the place back settles it
+  function judge(q) { const h = q.by ? harm(q) : 0; q.wreck = !quali && !!q.by && q.of.out && q.of.why === 'Suspension'; q.sev = Math.max(q.wreck ? 3 : 0, h - (q.first ? 1 : 0)); q.dam = q.by && hurtOf(q.of) - q.h0.get(q.of) > .35;
+    if (q.by ? !q.sev : q.v < 3.5 || q.first) { open.splice(open.indexOf(q), 1); return; } q.at = R.t + 5 + q.v * 7.3 % 5; /* no dice here: the race must run the same with or without stewards */ q.back = !quali && q.sev === 2 && !q.dam && !q.wreck; say(q, 'noted'); } // back: handing the place back settles it
   S.step = () => { for (const q of [...open]) { if (!q.at) { if (q.by && R.t - q.t < LOOK && Math.abs(head(q.of)) > 1.1) q.spun = true; if (R.t - q.t >= LOOK) judge(q); } else if (R.t >= q.at) decide(q); } };
-  // a car takes the flag: whatever is still open about it is settled first
-  S.settle = c => { for (const q of [...open]) if (q.a === c || q.b === c) { if (!q.at) judge(q); if (open.includes(q)) decide(q); } };
+  // a car takes the flag: whatever is still open about it is settled first. Without a car: everything, the race is over
+  S.settle = c => { for (const q of [...open]) if (!c || q.a === c || q.b === c) { if (!q.at) judge(q); if (open.includes(q)) decide(q); } };
   return S;
 }
 // after qualifying: each car goes back by the places it was given, and nobody else loses out for it

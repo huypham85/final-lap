@@ -21,7 +21,7 @@ test('a lost wing pushes wide, and a flat tyre is slow', () => {
 test('a wrecked car parks at the side, is cleared away, and the race goes on; a broken nose is changed in the pits', () => {
   const R = makeRace(T, { laps: 3, weather: 'dry', damage: 2, cars: [0, 1, 2, 3].map(i => ({ team: i, skill: .85, box: i })) }), ev = []; let slow = 0, a, b, done = 0;
   for (let i = 0; i < 500 / DT && !R.cars.every(c => c.done || c.out && c.gone); i++) { R.step(DT); if (!done && R.t > 30) { done = 1; [a, b] = R.order(); a.dmg.sus[1] = 1; a.bang.push({ part: 'wheel', i: 1, d: 1, x: a.x, y: a.y }); b.dmg.wing[0] = 1; } if (R.cars.some(c => c.caution)) slow++; ev.push(...R.events.splice(0)); }
-  assert(a.out && a.gone && !a.done); assert.equal(R.order().at(-1), a); assert(ev.some(e => e.k === 'out') && ev.some(e => e.k === 'clear')); assert(slow > 0); assert(b.done && b.stops >= 1 && b.dmg.wing[0] < 1); assert(ev.find(e => e.k === 'go4' && e.c === b).t > 7); assert(R.cars.every(c => c === a || c.done));
+  assert(a.out && a.gone && !a.done); assert.equal(R.order().at(-1), a); assert(ev.some(e => e.k === 'out') && ev.some(e => e.k === 'clear')); assert(slow > 0); assert(b.done && b.stops >= 1 && b.dmg.wing[0] < 1); assert(ev.find(e => e.k === 'go4' && e.c === b).t > 4.5 && ev.find(e => e.k === 'go4' && e.c === b).t < 8.5); assert(R.cars.every(c => c === a || c.done));
 });
 test('the time the car status says damage costs is the time it really costs', () => {
   const lap = f => { const R = makeRace(T, { laps: 9, weather: 'dry', wear: 0, tyre: 'M', safety: 0, luck: 0, damage: 2, cars: [{ team: 0, skill: .9, box: 0 }] }), c = R.cars[0], laps = []; c.errs = false; /* a mistake of the driver would touch a wall and add damage of its own */

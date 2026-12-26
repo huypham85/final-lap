@@ -59,17 +59,17 @@ export function shop(S, dice = Math.random) {
 }
 // what a car needs done after the race: { nose, rear, floor, sus, out }, each a number of parts
 export function bill(car) { const b = {}, d = car.dmg, add = (k, n = 1) => { if (n) b[k] = (b[k] || 0) + n; }; if (car.out) return { out: 1 }; for (const f of car.fixes || []) add(f); if (d) { if (d.wing[0] + d.wing[1] > .12) add('nose'); if (d.rear > .3) add('rear'); if (d.floor > .3) add('floor'); add('sus', d.sus.filter(s => s > .3).length); } return b; }
-// a round is over. rows, best first: { i: index in S.cars, out, bill }. Pays everybody and returns what each earned
+// a round is over. rows, best first: { i: index in S.cars, out, bill, drop: places to lose on the next grid }. Pays everybody and returns what each earned
 export function settle(S, rows, dice = Math.random) {
   if (over(S)) return null; const k = scale(S), aims = S.cars.map(c => target(S, c)), was = S.cars.map(c => S.at ? placeOf(S, c) : 0), pay = [];
   rows.forEach((r, n) => {
     const c = S.cars[r.i], pos = r.out ? 0 : n + 1, pts = pos ? POINTS[pos - 1] || 0 : 0, items = [['Taking part', SHOW * k], [pos ? `Finished ${pos}` : 'Did not finish', pos ? PRIZE[pos - 1] * k : 0]]; if (pos && pos <= aims[r.i]) items.push(['Sponsor target', BONUS * k]);
     let fix = 0; for (const [b, m] of Object.entries(r.bill || {})) fix += BILL[b] * m * k; if (fix) items.push(['Repairs', -fix]); for (const q of items) q[1] = r1(q[1]);
-    const sum = r1(items.reduce((a, q) => a + q[1], 0)); c.pts += pts; c.money = Math.max(0, r1(c.money + sum)); c.res[S.at] = { pos, pts }; pay[r.i] = { pos, pts, aim: aims[r.i], hit: !!pos && pos <= aims[r.i], items, sum, was: was[r.i] };
+    const sum = r1(items.reduce((a, q) => a + q[1], 0)); c.pts += pts; c.money = Math.max(0, r1(c.money + sum)); c.res[S.at] = { pos, pts }; c.drop = Math.min(10, r.drop || 0); pay[r.i] = { pos, pts, aim: aims[r.i], hit: !!pos && pos <= aims[r.i], items, sum, was: was[r.i] };
   });
   const id = S.rounds[S.at]; S.at++; pay.forEach((p, i) => { p.now = placeOf(S, S.cars[i]); }); S.last = { id, pay, order: rows.map(r => r.i) }; shop(S, dice); return S.last;
 }
 // a saved season from an older version, or one that has been tampered with, is dropped rather than allowed to break the menu
 export function valid(S, teams) {
-  try { return S.v === 1 && Array.isArray(S.rounds) && S.rounds.length > 0 && S.rounds.every(id => CIRCUITS.some(c => c.id === id)) && S.at >= 0 && S.at <= S.rounds.length && S.sky.length === S.rounds.length && S.cars.length > 1 && S.cars.some(c => c.who === 1) && S.cars.every((c, i) => c.team >= 0 && c.team < teams && c.pts >= 0 && c.money >= 0 && c.up && Array.isArray(c.res) && S.sky.every(k => isFinite(k.form[i]))); } catch { return false; }
+  try { return S.v === 1 && Array.isArray(S.rounds) && S.rounds.length > 0 && S.rounds.every(id => CIRCUITS.some(c => c.id === id)) && S.at >= 0 && S.at <= S.rounds.length && S.sky.length === S.rounds.length && S.cars.length > 1 && S.cars.some(c => c.who === 1) && S.cars.every((c, i) => c.team >= 0 && c.team < teams && c.pts >= 0 && c.money >= 0 && c.up && Array.isArray(c.res) && (c.drop == null || c.drop >= 0 && c.drop <= 10) && S.sky.every(k => isFinite(k.form[i]))); } catch { return false; }
 }

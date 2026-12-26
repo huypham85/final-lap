@@ -51,7 +51,7 @@ export function makeNeutral(T, R, laps) {
   // a player who passes under the safety car has ten seconds to give the place back
   function police(c, a, g, dt) {
     const f = c.frontCar; if (!f || !c.hold || f.gone || f.out || f.pit?.on || (f.sc && f !== R.neutral.car) || f.speed < 7) { c.frontCar = a; c.foul = 0; return; }
-    const back = ahead(f, c); if (back > 5 && back < 400) { if (!c.foul) say('giveback', { c }); c.foul += dt; if (c.foul > 10) { c.pen += 10; say('pen', { c, t: 10, why: 'Passing under the safety car' }); c.foul = 0; c.frontCar = a; } } else { c.foul = 0; if (a && a !== f && ahead(c, a) < ahead(c, f)) c.frontCar = a; }
+    const back = ahead(f, c); if (back > 5 && back < 400) { if (!c.foul) say('giveback', { c }); c.foul += dt; if (c.foul > 10) { R.fine(c, 10, 'Passing under the safety car'); say('pen', { c, t: 10, why: 'Passing under the safety car' }); c.foul = 0; c.frontCar = a; } } else { c.foul = 0; if (a && a !== f && ahead(c, a) < ahead(c, f)) c.frontCar = a; }
   }
   return { call, step };
 }
