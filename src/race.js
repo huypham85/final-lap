@@ -106,7 +106,7 @@ export function makeRace(T, { cars, laps, free, quali = null, damage = 0, safety
     const q = c.d < 0 ? -1 : 1, to = q * (T.edge(c.s, q) - 2.4), a = Math.atan2(Math.sin(c.h - Math.atan2(T.TY[c.i], T.TX[c.i])), Math.cos(c.h - Math.atan2(T.TY[c.i], T.TX[c.i])));
     c.ctl.throttle = 0; c.ctl.boost = false; c.ctl.brake = c.speed < 2 ? .25 : c.speed > 25 ? .5 : Math.abs(to - c.d) < 1.5 || c.speed < 6 ? .4 : .08; c.ctl.steer = Math.max(-1, Math.min(1, (to - c.d) * .16 - a * 2.4));
     if (c.gear < 0) { c.ctl.brake = 0; c.ctl.throttle = c.speed > .3 ? .3 : 0; } // it was reversing when it broke: in that gear the brake drives it backwards
-    c.stopT = c.speed < .4 ? c.stopT + dt : 0; if (c.stopT > (R.neutral ? 15 : 9)) { c.gone = true; c.d = 99; c.speed = 0; R.hazard = R.cars.filter(o => o.out && !o.gone); R.events.push({ k: 'clear', c }); }
+    c.stopT = c.speed < .4 ? c.stopT + dt : 0; if (free && !quali) { if (c.stopT > 5) R.reset(c); return; } if (c.stopT > (R.neutral ? 15 : 9)) { c.gone = true; c.d = 99; c.speed = 0; R.hazard = R.cars.filter(o => o.out && !o.gone); R.events.push({ k: 'clear', c }); }
   }
   R.hazard = [];
   R.retire = (c, why) => { if (c.out || c.done) return; c.out = true; c.why = why; c.svc = null; c.limit = 0; Object.assign(c.pit, { on: false, want: false }); if (c.kept) { c.assist = c.kept; c.kept = null; } R.hazard = R.cars.filter(o => o.out && !o.gone); R.events.push({ k: 'out', c, why }); if (safety && !free) N.call(c); };
@@ -155,6 +155,7 @@ export function makeRace(T, { cars, laps, free, quali = null, damage = 0, safety
   R.order = () => [...R.cars].sort((a, b) => quali ? (a.qbest || 1e6 + a.id) - (b.qbest || 1e6 + b.id) : a.out !== b.out ? a.out - b.out : a.done && b.done ? a.total - b.total : a.done ? -1 : b.done ? 1 : b.dist - a.dist);
   R.gap = (lead, c) => { if (lead.done && c.done) return c.total - lead.total; const k = Math.floor(c.dist / 10); if (k < 1 || lead.marks[k] === undefined) return 0; const f = c.marks[k] ?? R.t; return Math.max(0, f - lead.marks[k]); };
   R.lapOf = c => Math.max(1, Math.min(laps, Math.floor(c.dist / T.length) + 1));
-  R.reset = c => { if (c.out) return; if (free && !quali && c.dmg) c.dmg = newDamage(); if (T.zone[c.i] === 2 && T.pd(c.d) > 10.1) { P.placeCar(c, T, c.s, T.pd(T.pit.lane), 0); c.ps = c.s; c.wrong = 0; return; } const l = T.lineAt(c.s), close = c.rivals.filter(o => Math.abs(mod(o.s - c.s + T.length / 2, T.length) - T.length / 2) < 13); let d = l, room = -1; for (const z of [l, -4.5, 0, 4.5]) { const r = Math.min(9, ...close.map(o => Math.abs(o.d - z))); if (r > room + .5) { room = r; d = z; } } P.placeCar(c, T, c.s, d, 0); c.ps = c.s; c.wrong = 0; };
+  // in free practice it also brings a new car to a driver whose own is wrecked
+  R.reset = c => { if (c.out) { if (!free || quali) return; Object.assign(c, { out: false, gone: false, why: null, stopT: 0, stuck: 0, jam: 0 }); R.hazard = R.cars.filter(o => o.out && !o.gone); } if (free && !quali && c.dmg) c.dmg = newDamage(); if (T.zone[c.i] === 2 && T.pd(c.d) > 10.1) { P.placeCar(c, T, c.s, T.pd(T.pit.lane), 0); c.ps = c.s; c.wrong = 0; return; } const l = T.lineAt(c.s), close = c.rivals.filter(o => Math.abs(mod(o.s - c.s + T.length / 2, T.length) - T.length / 2) < 13); let d = l, room = -1; for (const z of [l, -4.5, 0, 4.5]) { const r = Math.min(9, ...close.map(o => Math.abs(o.d - z))); if (r > room + .5) { room = r; d = z; } } P.placeCar(c, T, c.s, d, 0); c.ps = c.s; c.wrong = 0; };
   return R;
 }

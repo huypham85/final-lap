@@ -23,7 +23,7 @@ Hanoi built this circuit for a 2020 Formula 1 race that was cancelled. I'm an F1
 - A safety car when a car stops on track: the field queues up behind it, nobody may pass, a pit stop costs less, and the race restarts at the line. With few laps left it is a virtual safety car instead. Now and then a rival's engine fails
 - FIA stewards look into every collision: who caused it, and what it cost the other car. They give two warnings for small touches, then 5 or 10 seconds, or grid places in qualifying, to rivals as well as to you. Ending another car's race costs 10 or 20 seconds and 3 or 5 places on the grid of the next round, even when both cars are out; in a single race it is 20 or 30 seconds. Hand a place back in time and nothing happens. You can switch them off
 - Rivals leave each other a car's width in the bends, sometimes run wide and get the same track limits penalties as you. Every penalty for a rival is shown on screen
-- In a race or in qualifying nobody is lifted back onto the track: you reverse out, and so do the rivals. The key for it works in free practice
+- In a race or in qualifying nobody is lifted back onto the track: you reverse out, and so do the rivals. The key for it works in free practice, where it also gives you a new car if you wreck yours
 - Dry, light rain, heavy rain and changeable weather. Water on the road changes grip, braking distances and how much you can see
 - Night under floodlights or day in the sun, in any weather
 - Two players on one screen: one on the keyboard, one on a gamepad, driving for the same team or for two different ones

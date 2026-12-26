@@ -29,3 +29,9 @@ test('the time the car status says damage costs is the time it really costs', ()
   const [clean, none] = lap(() => {}); assert.equal(none, 0); assert.equal(lapLoss(null), 0);
   for (const [name, f] of [['front wing', d => d.wing.fill(1)], ['floor and suspension', d => { d.floor = 1; d.sus[0] = .5; }], ['puncture', d => { d.flat[1] = 1; }]]) { const [t, say] = lap(f); assert(Math.abs(t - clean - say) < 2, `${name}: ${(t - clean).toFixed(1)} s, shown ${say.toFixed(1)} s`); }
 });
+test('free practice: a wrecked car is replaced, by the key or by itself; in a race and in qualifying it is not', () => {
+  const wreck = o => { const R = makeRace(T, { laps: 5, damage: 2, safety: 0, weather: 'dry', cars: [{ team: 0, skill: null }], ...o }), c = R.cars[0]; R.phase = 'race'; R.t = 9; P.placeCar(c, T, 900, 0, 40); c.ps = c.s; c.dmg.sus[0] = 1; R.retire(c, 'Suspension'); return { R, c }; };
+  { const { R, c } = wreck({ free: true }); for (let i = 0; i < 200; i++) R.step(DT); R.reset(c); assert(!c.out && !c.gone && c.dmg.sus[0] === 0); c.ctl.throttle = 1; for (let i = 0; i < 4 / DT; i++) R.step(DT); assert(c.speed > 15 && !c.out, `${c.speed}`); }
+  { const { R, c } = wreck({ free: true }); for (let i = 0; i < 40 / DT && c.out; i++) R.step(DT); assert(!c.out && !c.gone); assert.equal(R.hazard.length, 0); }
+  for (const o of [{}, { free: true, laps: 99, quali: { name: 'Q', len: 900, cut: 0 } }]) { const { R, c } = wreck(o); R.reset(c); assert(c.out); }
+});

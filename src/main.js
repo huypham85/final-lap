@@ -55,7 +55,7 @@ async function boot() {
     const own = [...models, ...Object.values(twins), pace]; own.forEach(m => m.removeFromParent()); spray.mesh.removeFromParent(); junk.mesh.removeFromParent(); rain.mesh.removeFromParent(); freeWorld(W);
     T = makeTrack(cfg.track); W = makeWorld(T, renderer); move(); own.forEach(m => { W.refl.add(m); setEnv(m, W.env); }); lit = null; ui.initMap(T); surveyPosts(); startMenu(true); ui.venue(T.venue, cfg.best); renderer.compile(W.scene, cam); lastT = performance.now();
   }
-  const two = () => cfg.players === 2, done = () => players.every(p => p.car.done || p.car.out), playerOf = c => players.find(p => p.car === c), split = () => players.length > 1 && state === 'race' && !rep;
+  const two = () => cfg.players === 2, tryout = () => free && !race.q, done = () => !tryout() && players.every(p => p.car.done || p.car.out), playerOf = c => players.find(p => p.car === c), split = () => players.length > 1 && state === 'race' && !rep;
   const tell = (...a) => players.forEach(p => p.hud.msg(...a)), buzz = (p, ...a) => { if (p && (players.length < 2 || p.dev === 'pad')) input.rumble(...a); };
   input.onLost = () => { if (state === 'race' && !paused && !done()) pause(players.length > 1 ? 'Gamepad disconnected. Reconnect it, then choose Resume.' : 'Gamepad disconnected. Reconnect it and choose Resume, or carry on with the keyboard.'); ui.controls(); };
   input.onFound = () => { ui.menuNote(''); if (paused) ui.pauseNote('Gamepad connected.'); ui.controls(); };
@@ -183,7 +183,7 @@ async function boot() {
       if (e.k === 'hit' && !rep && (p || playerOf(e.o))) { audio.thud(e.p); buzz(p, 1, 1); if (e.o) buzz(playerOf(e.o), 1, 1); }
       if (e.k === 'crash') { const v = e.c, near = Math.min(...players.map(q => Math.hypot(e.x - q.eye.prev.x, e.y + q.eye.prev.z))), b = [e.x, e.y, v.vx, v.vy, Math.min(1, e.d), v.team.base]; if (near < 260) { junk.burst(...b, W.lampOf(v.s)); audio.crunch(Math.min(1, e.d), near); } if (rec.length) (rec[rec.length - 1].ev ||= []).push([...b, W.lampOf(v.s)]); if (p) damageCall(p, e); }
       if (e.k === 'burst' && state === 'race') { audio.thud(.7); if (p) { damageCall(p, e); buzz(p, 1, 1); } else if (!race.q && players.some(q => !q.car.done && !q.car.out)) tell(`Burst tyre for ${e.c.team.name}`, '', 2600); }
-      if (e.k === 'out' && state === 'race') { if (p) { p.hud.msg('Out of the race', 'warn', 5000); if (done()) doneT = clock; buzz(p, 1, 1); } else if (!race.q) tell(`${e.c.team.name} is out${e.why === 'Engine' ? ', engine failure' : ''}`, '', 2600); if (ui.screen === 'result') ui.result(race); }
+      if (e.k === 'out' && state === 'race') { if (p) { p.hud.msg(tryout() ? `Car wrecked. New car: ${(p.dev || input.device) === 'pad' ? 'X' : 'R'}` : 'Out of the race', 'warn', 5000); if (done()) doneT = clock; buzz(p, 1, 1); } else if (!race.q) tell(`${e.c.team.name} is out${e.why === 'Engine' ? ', engine failure' : ''}`, '', 2600); if (ui.screen === 'result') ui.result(race); }
       if (state === 'race' && !done()) {
         if (e.k === 'sc') { tell(e.again ? 'Safety car stays out' : 'Safety car. No overtaking', 'call', 4200); audio.blip(700, .14, .09, 'square'); }
         if (e.k === 'vsc') { tell('Virtual safety car. Speed limited, no overtaking', 'call', 4200); audio.blip(700, .14, .09, 'square'); }
@@ -253,7 +253,7 @@ async function boot() {
       if (I.ev.has('pause') && !done()) pause(''); else for (const p of players) {
         const c = p.car, { ev } = own(p), live = !c.done && !c.out;
         if (ev.has('camera')) { cfg[p.cam] = (cfg[p.cam] + 1) % 3; save(); p.hud.msg(['Chase', 'Onboard', 'Trackside'][cfg[p.cam]], '', 1100); }
-        if (ev.has('reset') && live && race.phase === 'race') { if (free && !race.q) { race.reset(c); c.prev = null; p.eye.init = false; } else p.hud.msg('Only in free practice. Reverse out and drive on', '', 2200); } // in a session that counts nobody gets lifted back
+        if (ev.has('reset') && (live || tryout()) && race.phase === 'race') { if (tryout()) { race.reset(c); p.hud.msg(''); c.prev = null; p.eye.init = false; } else p.hud.msg('Only in free practice. Reverse out and drive on', '', 2200); } // in a session that counts nobody gets lifted back
         if (ev.has('gup')) c.ctl.up = true; if (ev.has('gdown')) c.ctl.down = true;
         if (ev.has('pit') && live && !c.pit.on && !c.pit.want && lastStop(c)) { p.hud.msg(lastLap(c) ? 'Last lap. The flag comes before the pits' : 'Too late to pit. The next lap is the last', '', 2600); audio.blip(330, .1); }
         else if (ev.has('pit') && live && !c.pit.on) { c.pit.want = !c.pit.want; p.hud.msg(!c.pit.want ? 'Staying out' : race.pitLate(c) ? 'Too late to pit now. Pit next lap' : 'Pit at the end of this lap', '', 1800); audio.blip(c.pit.want ? 780 : 440, .08); }
