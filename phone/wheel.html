@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:,"><title>Final Lap | Wheel</title>
+<style>
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+:root{--team:#47e1cd;--line:#343b44;background:#0d1015;color:#f5f7fa;font:700 clamp(14px,3.9vmin,20px)/1.2 system-ui,sans-serif}
+body{margin:0;height:100dvh;padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:2vmin}
+[hidden]{display:none!important}
+header,main,section,nav,aside{display:flex;align-items:center;gap:2vmin}
+header{border-bottom:1px solid var(--line);padding-bottom:1.5vmin}
+header i{font-weight:1000;letter-spacing:-.045em;font-size:1.3em;text-transform:uppercase}
+header i:before{content:"";display:inline-block;transform:skew(-15deg);width:.42em;height:.8em;background:#f02c39;margin-right:.35em}
+#player{margin-right:auto;color:var(--team);font-variant-numeric:tabular-nums}
+button{font:inherit;background:#252c36;border:1px solid #434b58;border-radius:10px;color:inherit;padding:.5em .7em;min-height:44px;touch-action:none;cursor:pointer}
+button:not(#gas,#brake):active,.held{background:var(--team)!important;color:#0d1015}
+#leave{font-size:.88em;background:none}
+aside{margin:auto;text-align:center;flex-direction:column;max-width:28em}
+aside a,small{font-size:.8em;color:#b0bdca}
+main,nav{flex:1;touch-action:none;justify-content:space-around;min-height:0}
+nav{flex-wrap:wrap;align-content:center}
+nav div{display:grid;grid-template-columns:repeat(3,clamp(54px,18vmin,100px));gap:1.5vmin}
+nav button{height:18vmin;font-size:1.45em}
+nav section{flex-direction:column;width:34%;min-width:10em}
+nav section button{width:100%;font-size:1.1em}
+[data-key=up]{grid-column:2}
+[data-key=left]{grid-column:1}
+[data-key=ok]{background:var(--team);color:#10151b}
+#screen{letter-spacing:.12em;text-transform:uppercase;color:var(--team)}
+#steer{position:relative;display:grid;place-items:center;width:min(40vw,77vh);aspect-ratio:1;touch-action:none;color:var(--team)}
+#steer svg{width:100%;height:100%;overflow:visible}
+#steer span{position:absolute;text-align:center;font-size:.9em;line-height:1.5}
+#tools{display:grid;grid-template-columns:repeat(2,1fr);flex:1;max-width:30%;gap:2vmin}
+#tools button{padding:.25em;min-height:max(44px,13vmin);font-size:.92em}
+#pedals{width:32%;height:95%;align-items:stretch}
+#pedals button{flex:1;position:relative;display:grid;align-content:center;padding:0;border-color:var(--tone);background:linear-gradient(to top,var(--tone) var(--level,0%),#181e26 var(--level,0%));color:white;overflow:hidden;letter-spacing:.02em}
+#brake{--tone:#c33240}
+#gas{--tone:#087468}
+#gas b{position:absolute;top:0;left:0;width:100%;height:23%;display:grid;place-items:center;background:#ffcc4626;color:#ffce56;font-size:.85em;border-bottom:1px dashed}
+#gas.boost b{background:#ffce56;color:#151b22}
+#pedals small{position:absolute;width:100%;bottom:8%;font-size:.72em;color:white}
+@media(orientation:portrait){
+ main{flex-wrap:wrap;align-content:space-evenly}
+ #steer{width:min(65vw,35vh)}
+ #tools{max-width:none;flex-basis:100%;grid-template-columns:repeat(4,1fr);order:-1}
+ #pedals{width:90%;height:30%}
+ header{flex-wrap:wrap}header i{font-size:1em}nav section{width:75%}
+}
+@media(max-height:345px){#tools{gap:1vmin}#tools button{min-height:41px}header{padding-bottom:0}#steer{width:69vh}}
+</style></head>
+<body>
+<header><i>Final Lap</i><span id="player"></span><button id="pause" data-key="pause" hidden>Pause</button><button id="leave">Leave</button></header>
+<aside><strong id="status" role="status">Connecting…</strong><button id="retry" hidden>Retry</button><a href="/license" target="_blank" rel="noreferrer">Controller+ SDK licence</a></aside>
+<nav hidden aria-label="Game menu">
+  <div><button data-key="up" aria-label="Up">▲</button><button data-key="left" aria-label="Left">◀</button><button data-key="down" aria-label="Down">▼</button><button data-key="right" aria-label="Right">▶</button></div>
+  <section><span id="screen"></span><button data-key="ok">Select</button><button data-key="cancel">Back</button></section>
+</nav>
+<main hidden>
+  <div id="steer" role="slider" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+    <svg viewBox="0 0 200 200" fill="none" aria-hidden="true">
+      <circle cx="100" cy="100" r="93" stroke="#414957" stroke-width="8" stroke-dasharray="1 6"/>
+      <path d="M35 94H165M100 113V178" stroke="#414957" stroke-width="18"/>
+      <circle cx="100" cy="100" r="78" stroke="#2c343e" stroke-width="24"/>
+      <path d="M38 53A78 78 0 0 0 38 147M162 53A78 78 0 0 1 162 147" stroke="currentColor" stroke-width="14" stroke-linecap="round"/>
+      <path d="M100 10V34" stroke="white" stroke-width="7"/>
+      <circle cx="100" cy="100" r="48" fill="#151a21" stroke="#48525e"/>
+    </svg><span>STEER<br><small>← Drag →</small></span>
+  </div>
+  <section id="tools">
+    <button data-key="pit">Pit</button><button data-key="camera">Camera</button>
+    <button data-key="tyreB">Tyre −</button><button data-key="tyre">Tyre +</button>
+    <button data-key="gdown">Gear −</button><button data-key="gup">Gear +</button>
+    <button id="look">Look back</button><button data-key="reset">Reset</button>
+  </section>
+  <section id="pedals"><button id="brake">BRAKE<small>Reverse</small></button><button id="gas"><b>BOOST</b>GAS<small>Slide ↑</small></button></section>
+</main>
+<script type="module" src="/wheel.js"></script>
+</body></html>

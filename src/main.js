@@ -27,11 +27,14 @@ async function boot() {
   let players = [], race = null, state = 'menu', free = false, acc = 0, clock = 0, paused = false, view = null, rep = null, rec = [], lastT = performance.now(), doneT = 0, fade = 1, fadeTo = 0, shotT = 0;
 
   const ui = makeUI(cfg, TEAMS, {
-    race: f => { if (two() && !input.connected) { audio.blip(220, .12); ui.menuNote('Two players need a gamepad. Connect one, press any button on it, then start again.'); } else loadTrack(() => startRace(f)); }, resume: () => { paused = false; ui.pauseNote(''); ui.show('race'); }, restart: () => ui.inS ? 0 : race.q ? startSeg() : week ? go(week.grid) : startRace(free), quit: () => sea.run ? hub() : startMenu(), end: () => endSession(), next: () => nextSeg(), film: () => watch(), filmBack: () => leaveFilm(), record: () => shootFilm(), card: () => saveCard(),
+    race: f => { if (PHONES ? !input.phones.ready() : two() && !input.connected) { audio.blip(220, .12); ui.menuNote(PHONES ? input.phones.help() : 'Two players need a gamepad. Connect one, press any button on it, then start again.'); } else loadTrack(() => startRace(f)); }, resume: () => { if (PHONES && !input.phones.ready()) return ui.pauseNote(input.phones.help()); paused = false; ui.pauseNote(''); ui.show('race'); }, restart: () => ui.inS ? 0 : race.q ? startSeg() : week ? go(week.grid) : startRace(free), quit: () => sea.run ? hub() : startMenu(), end: () => endSession(), next: () => nextSeg(), film: () => watch(), filmBack: () => leaveFilm(), record: () => shootFilm(), card: () => saveCard(),
     season: () => { if (!ui.S) ui.show('seasonNew'); else if (over(ui.S)) prize(); else hub(); }, seasonStart: rounds => { ui.S = newSeason({ rounds, laps: cfg.sLaps, level: cfg.sLevel, quali: cfg.sQuali, weather: cfg.sSky, time: cfg.sTime, players: two() ? [cfg.team, cfg.team2] : [cfg.team], teams: TEAMS.length }); keepSeason(); hub(); },
-    seasonRace: () => { if (two() && !input.connected) { audio.blip(220, .12); ui.seasonNote('Two players need a gamepad. Connect one and press any button on it.'); } else loadTrack(() => startRace(false)); }, seasonBuy: (c, id) => { if (buy(ui.S, c, id)) { keepSeason(); audio.blip(940, .16, .08); ui.redraw(); } else audio.blip(220, .12); }, seasonPay: async () => { await sea.paid; if (ui.S?.last && ui.screen === 'result') ui.show('payday'); }, seasonNext: () => over(ui.S) ? prize() : hub(), seasonDrop: again => { ui.S = null; keepSeason(); home(again ? 'seasonNew' : 'menu'); }, quitSeason: () => home('menu'),
+    seasonRace: () => { if (PHONES ? !input.phones.ready() : two() && !input.connected) { audio.blip(220, .12); ui.seasonNote(PHONES ? input.phones.help() : 'Two players need a gamepad. Connect one and press any button on it.'); } else loadTrack(() => startRace(false)); }, seasonBuy: (c, id) => { if (buy(ui.S, c, id)) { keepSeason(); audio.blip(940, .16, .08); ui.redraw(); } else audio.blip(220, .12); }, seasonPay: async () => { await sea.paid; if (ui.S?.last && ui.screen === 'result') ui.show('payday'); }, seasonNext: () => over(ui.S) ? prize() : hub(), seasonDrop: again => { ui.S = null; keepSeason(); home(again ? 'seasonNew' : 'menu'); }, quitSeason: () => home('menu'),
     change: k => { save(); if (/^(num|hel|c1|c2|c3|vis|paint)[12]$/.test(k)) { looks(); if (k[0] !== 'p') shotT = 0; return; } if (k === 'track') return pickTrack(); if (['team', 'team2', 'players', 'weather', 'rivals'].includes(k) && state === 'menu') startMenu(true); applyCfg(); },
   }, input, audio);
+  if (PHONES) input.phones = (await import('../phone/drivers.js')).makePhones(cfg, input, ui, () => players, note => {
+    if (state === 'race' && !paused && !done() && ui.screen === 'race') pause(note);
+  });
   ui.initMap(T); ui.venue(T.venue, cfg.best);
   // --- the season: kept in the browser after every round and every purchase
   const sea = { run: false, paid: null }, SEA = 'finallap-season', keepSeason = () => { try { if (ui.S) localStorage.setItem(SEA, JSON.stringify(ui.S)); else localStorage.removeItem(SEA); } catch {} };
@@ -56,8 +59,8 @@ async function boot() {
     T = makeTrack(cfg.track); W = makeWorld(T, renderer); move(); own.forEach(m => { W.refl.add(m); setEnv(m, W.env); }); lit = null; ui.initMap(T); surveyPosts(); startMenu(true); ui.venue(T.venue, cfg.best); renderer.compile(W.scene, cam); lastT = performance.now();
   }
   const two = () => cfg.players === 2, done = () => players.every(p => p.car.done || p.car.out), playerOf = c => players.find(p => p.car === c), split = () => players.length > 1 && state === 'race' && !rep;
-  const tell = (...a) => players.forEach(p => p.hud.msg(...a)), buzz = (p, ...a) => { if (p && (players.length < 2 || p.dev === 'pad')) input.rumble(...a); };
-  input.onLost = () => { if (state === 'race' && !paused && !done()) pause(players.length > 1 ? 'Gamepad disconnected. Reconnect it, then choose Resume.' : 'Gamepad disconnected. Reconnect it and choose Resume, or carry on with the keyboard.'); ui.controls(); };
+  const tell = (...a) => players.forEach(p => p.hud.msg(...a)), buzz = (p, ...a) => { if (PHONES && p?.dev === 'phone') return; if (p && (players.length < 2 || p.dev === 'pad')) input.rumble(...a); };
+  input.onLost = () => { if (PHONES && !input.phones.usesPad()) return; if (state === 'race' && !paused && !done()) pause(players.length > 1 ? 'Gamepad disconnected. Reconnect it, then choose Resume.' : 'Gamepad disconnected. Reconnect it and choose Resume, or carry on with the keyboard.'); ui.controls(); };
   input.onFound = () => { ui.menuNote(''); if (paused) ui.pauseNote('Gamepad connected.'); ui.controls(); };
   function pause(n) { paused = true; input.stopRumble(); ui.pauseNote(n); ui.show('pause'); }
   document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'race' && !paused && !done()) pause(''); });
@@ -95,12 +98,12 @@ async function boot() {
   // rivals finish a session nobody is watching at many times the speed
   function hurry() { const t0 = performance.now(); while (!race.over && performance.now() - t0 < 24) for (let i = 0; i < 60 && !race.over; i++) race.step(DT); race.events.length = 0; race.cars.forEach(c => { c.prev = c.cur = null; }); acc = 0; }
   function go(cars, f, quali) { audio.start(); free = !!f; state = 'race'; paused = false; rep = null; rec = []; film?.cancel(); film = saved = null; doneT = 0; skip = 0; document.body.dataset.rep = 0; race = makeRace(T, { laps: quali ? 99 : cfg.laps, free, quali, damage: cfg.damage, safety: cfg.safety, luck: cfg.safety ? .4 : 0, wear: cfg.wear, limits: cfg.limits, stewards: cfg.stewards, tyre: cfg.tyre, weather: quali ? week.sky : cfg.weather, ...front(quali || free ? 99 : cfg.laps), cars });
-    players = race.cars.filter(c => c.human).sort((a, b) => a.who - b.who).map((car, k) => { const i = car.who - 1; car.who = two() ? i + 1 : 0; return { car, no: i + 1, dev: two() ? (i ? (cfg.dev1 === 'kb' ? 'pad' : 'kb') : cfg.dev1) : '', cam: i ? 'cam2' : 'cam', eye: newEye(), hud: ui.huds[k], told: -9, wrongMsg: 0 }; }); reel = free ? null : makeReel(race, two()); input.two = two(); camS = players[0]?.eye || still; setCars(); applyCfg(); acc = 0; fade = 1; ui.initRace(race, players); ui.pauseNote(''); ui.show('race'); input.poll(.016, 0);
+    players = race.cars.filter(c => c.human).sort((a, b) => a.who - b.who).map((car, k) => { const i = car.who - 1; car.who = two() ? i + 1 : 0; return { car, no: i + 1, dev: two() ? (i ? (cfg.dev1 === 'kb' ? 'pad' : 'kb') : cfg.dev1) : '', cam: i ? 'cam2' : 'cam', eye: newEye(), hud: ui.huds[k], told: -9, wrongMsg: 0 }; }); reel = free ? null : makeReel(race, two()); input.two = two(); camS = players[0]?.eye || still; setCars(); applyCfg(); acc = 0; fade = 1; if (PHONES) input.phones.sync(); ui.initRace(race, players); ui.pauseNote(''); ui.show('race'); input.poll(.016, 0);
     if (quali) tell(quali.cut ? `${quali.name}: the last ${quali.cut} go out` : quali.name === 'Q3' ? 'Q3: fight for pole' : 'Qualifying: set your fastest lap', '', 4200); else if (race.rule) tell('Dry race: fit two different tyre compounds', '', 5000); }
   // pit wall radio: one call a lap, when a stop now is the quickest way home
   // on the last lap the flag comes before the pits, so nobody is told to stop any more
   const lastLap = c => !free && c.lapT.length >= race.laps - 1, lastStop = c => lastLap(c) || !free && c.lapT.length === race.laps - 2 && race.pitLate(c);
-  const padD = p => (p.dev || input.device) === 'pad' ? 'D-pad ↑' : 'F'; function radio(pl) { const c = pl.car, p = c.pit; if (free || lastLap(c) || c.done || c.out || p.on || p.want || c.lapT.length === pl.told || c.dist < 0) return; const r = T.rel(c.s); if (r > -2600 && r < -500 && Math.floor(clock * 2) !== pl.n) { pl.n = Math.floor(clock * 2); const a = race.advise(c); if (a.stop === 0) { pl.told = c.lapT.length; pl.hud.msg(`Pit this lap for ${COMP[a.to].name}s? Press ${padD(pl)}`, 'call', 5200); audio.blip(620, .12, .07); } } }
+  const padD = p => PHONES && p.dev === 'phone' ? 'Pit' : (p.dev || input.device) === 'pad' ? 'D-pad ↑' : 'F'; function radio(pl) { const c = pl.car, p = c.pit; if (free || lastLap(c) || c.done || c.out || p.on || p.want || c.lapT.length === pl.told || c.dist < 0) return; const r = T.rel(c.s); if (r > -2600 && r < -500 && Math.floor(clock * 2) !== pl.n) { pl.n = Math.floor(clock * 2); const a = race.advise(c); if (a.stop === 0) { pl.told = c.lapT.length; pl.hud.msg(`Pit this lap for ${COMP[a.to].name}s? Press ${padD(pl)}`, 'call', 5200); audio.blip(620, .12, .07); } } }
 
   // the engineer calls out worn tyres twice a set, with what they cost: at 30% left, and when they are about to go
   function tyreCall(pl) { const c = pl.car, y = c.tyre, left = treadOf(y); if (!cfg.wear || c.done || c.pit.on) return; const n = left <= .04 ? 2 : left < .3 ? 1 : 0; if (n <= (y.told || 0)) return; y.told = n; const cost = Math.max(1, Math.round(gripLoss(wearGrip(worn(y))) * race.lapRef)), pit = c.pit.want || lastLap(c) ? '' : `. Pit: ${padD(pl)}`; pl.hud.msg(n > 1 ? `${c.dmg ? 'No tread left, a tyre may burst' : `No tread left, ${cost} s a lap slower`}${pit}` : `Tyres at 30%, ${cost} s a lap slower${pit}`, 'warn', 5000); audio.blip(n > 1 ? 260 : 330, .16, .08, 'square'); }
@@ -178,7 +181,7 @@ async function boot() {
   function handle(ev) {
     for (const e of ev) { if (!rep) reel?.event(e, clock);
       const p = playerOf(e.c), msg = p?.hud.msg, c = p?.car;
-      if (e.k === 'light' && state === 'race') audio.blip(420, .16, .1, 'square'); if (e.k === 'go' && state === 'race') { audio.blip(840, .5, .1, 'square'); input.rumble(.7, .7); }
+      if (e.k === 'light' && state === 'race') audio.blip(420, .16, .1, 'square'); if (e.k === 'go' && state === 'race') { audio.blip(840, .5, .1, 'square'); if (!PHONES || input.phones.usesPad()) input.rumble(.7, .7); }
       if (e.k === 'hit' && !rep && (p || playerOf(e.o))) { audio.thud(e.p); buzz(p, 1, 1); if (e.o) buzz(playerOf(e.o), 1, 1); }
       if (e.k === 'crash') { const v = e.c, near = Math.min(...players.map(q => Math.hypot(e.x - q.eye.prev.x, e.y + q.eye.prev.z))), b = [e.x, e.y, v.vx, v.vy, Math.min(1, e.d), v.team.base]; if (near < 260) { junk.burst(...b, W.lampOf(v.s)); audio.crunch(Math.min(1, e.d), near); } if (rec.length) (rec[rec.length - 1].ev ||= []).push([...b, W.lampOf(v.s)]); if (p) damageCall(p, e); }
       if (e.k === 'burst' && state === 'race') { audio.thud(.7); if (p) { damageCall(p, e); buzz(p, 1, 1); } else if (!race.q && players.some(q => !q.car.done && !q.car.out)) tell(`Burst tyre for ${e.c.team.name}`, '', 2600); }
@@ -247,7 +250,8 @@ async function boot() {
   }
   function step(dt, ms) {
     if (state === 'race' && !paused && ui.screen === 'race') visits.play(dt);
-    autoQ(ms); const I = input.poll(dt, players.find(p => p.dev !== 'pad')?.car.speed || 0), own = p => p.dev === 'pad' ? I.gp : p.dev ? I.kb : I;
+    autoQ(ms); const I = input.poll(dt, players.find(p => PHONES ? !p.dev || p.dev === 'kb' : p.dev !== 'pad')?.car.speed || 0), own = p => PHONES && p.dev === 'phone' ? I.phones.driver(p.no) : p.dev === 'pad' ? I.gp : p.dev ? I.kb : I;
+    if (PHONES) I.phones.poll(race);
     if (state === 'race' && ui.screen === 'race') {
       if (I.ev.has('pause') && !done()) pause(''); else for (const p of players) {
         const c = p.car, { ev } = own(p), live = !c.done && !c.out;

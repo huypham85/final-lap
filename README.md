@@ -4,7 +4,7 @@ A sim racing game on the Hanoi Circuit and the 24 circuits of the 2026 Formula 1
 
 [![Racing on the Hanoi Circuit at night, with a pit stop for new tyres](docs/demo.webp)](https://final-lap-hanoi.vercel.app)
 
-**[Play it now at final-lap-hanoi.vercel.app](https://final-lap-hanoi.vercel.app)**. You need a computer, as there are no touch controls yet.
+**[Play it now at final-lap-hanoi.vercel.app](https://final-lap-hanoi.vercel.app)**. You need a computer, as the website has no touch controls. For phone controls, [run the game yourself](#phone-controls-on-your-wi-fi).
 
 Hanoi built this circuit for a 2020 Formula 1 race that was cancelled. I'm an F1 fan from Hanoi, so I made a game of it with Claude Opus 5.6.
 
@@ -76,6 +76,30 @@ Then open `dist/index.html`. The whole game is that one file, about 10 MB, and i
 Connect the controller by Bluetooth or cable, then press any button on it so the browser can see it.
 
 For two players, set Players to 2 in the menu. Player 1 has the keyboard and player 2 the gamepad, or the other way round. Settings has the choice between a stacked and a side-by-side split. Teammates share a garage, so if both pit at once the second car waits behind the first.
+
+## Phone controls on your Wi-Fi
+
+This is a separate local build for a computer and one or two phones. The usual `npm run build` and `dist/index.html` need none of it.
+
+After installing the game dependencies above, put the [Controller+ SDK](https://github.com/controller-plus/sdk) next to the game. Run these commands from the game folder with Node 22 or later.
+
+```bash
+git clone --depth 1 --branch v0.40.5 https://github.com/controller-plus/sdk.git ../sdk
+test "$(git -C ../sdk rev-parse HEAD)" = 35e3a4132e9a8eced61333e1b179463ba9e55c09 && npm ci --prefix ../sdk --omit=dev --ignore-scripts --no-audit --no-fund
+node build.mjs --phones 192.168.1.23
+```
+
+Use your computer's private IPv4 address in place of the example. Use a trusted network only. Anyone with the QR can join and traffic is unencrypted. Do not forward ports.
+
+1. Open `http://127.0.0.1:4815/` on the computer. Choose Players first, then Phone controls and Connect.
+2. Scan the code on the computer with each phone's camera and open the link in a browser on the same Wi-Fi. No account or app is needed.
+3. Match Phone A or B, choose Assign P1 or Assign P2 on the computer, then Done. For the other seat, choose keyboard or gamepad, or assign the second phone. Release gives a seat back to local controls. Swap drivers exchanges two phones.
+4. Use the arrows and Select on the phone to start. Hold the wheel and drag left or right. Slide up either pedal for more power and up through Gas for boost. Hold Brake at rest to reverse with the automatic gearbox. The gear buttons appear in manual. Reset is for free practice.
+5. Pause to change devices. If Wi-Fi drops, leave the phone tab open to reconnect to the same driver for up to five minutes. Choose Resume when ready. Leave on the phone frees its slot. Disconnect all or close the game tab to end the room. Stop the server with Ctrl+C.
+
+The game is built in memory. Connect opens a WebSocket to the same loopback server, which starts one SDK `ControllerHost` on the chosen address and a temporary port for up to six hours. Only the wheel page, its script, SDK source modules and licence are served there. The browser uses the SDK's `Session` and `NEUTRAL` over a local WebSocket. Input, pairing, connection status and control layouts stay on this network. The invitation and rotating resume ticket stay in the phone tab's session storage. There is no hosted relay, analytics or internet lookup during play. Keep the SDK's [integration licence and notices](https://github.com/controller-plus/sdk/blob/v0.40.5/LICENSE.md) with it. The SDK is source-available under its own terms.
+
+For a loopback test, omit the address and open the QR link in separate browser profiles on the computer. `node --test phone/host.test.mjs` checks the wheel and two SDK clients locally.
 
 ## Code
 
